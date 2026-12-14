@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 using System;
+using System.Diagnostics.CodeAnalysis;
 using Progmasoft.InvokeLibZstd;
 using Lib = Progmasoft.InvokeLibZstd.LibZstd;
 
@@ -14,6 +15,8 @@ namespace Progmasoft.LibZstd;
 public sealed unsafe class ZstdCompressor : IDisposable
 {
     private readonly CompressionHandle _handle;
+
+    [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "Borrowed handle reference-counted via DangerousAddRef and DangerousRelease, owned by ZstdDictionary.")]
     private readonly CompressionDictionaryHandle? _dictionary;
     private bool _dictionaryRef;
 
@@ -112,7 +115,7 @@ public sealed unsafe class ZstdCompressor : IDisposable
     internal static CompressionHandle Configure(ZstdCompressionOptions options)
     {
         Zstd.CheckLevel(options.Level, nameof(options.Level));
-        ArgumentOutOfRangeException.ThrowIfNegative(options.Workers, nameof(options.Workers));
+        ArgumentOutOfRangeException.ThrowIfNegative(options.Workers, nameof(options));
         var handle = new CompressionHandle();
         try
         {

@@ -44,7 +44,7 @@ internal sealed unsafe class CompressionHandle : SafeHandle
         SetHandle((nint)Lib.ZSTD_createCCtx());
         if (IsInvalid)
         {
-            throw new OutOfMemoryException("libzstd could not create a compression context.");
+            throw new ZstdException(ZstdErrorCode.MemoryAllocation, "libzstd could not create a compression context.");
         }
     }
 
@@ -68,7 +68,7 @@ internal sealed unsafe class DecompressionHandle : SafeHandle
         SetHandle((nint)Lib.ZSTD_createDCtx());
         if (IsInvalid)
         {
-            throw new OutOfMemoryException("libzstd could not create a decompression context.");
+            throw new ZstdException(ZstdErrorCode.MemoryAllocation, "libzstd could not create a decompression context.");
         }
     }
 

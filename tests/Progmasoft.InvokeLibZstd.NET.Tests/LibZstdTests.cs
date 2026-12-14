@@ -210,8 +210,8 @@ public sealed unsafe class LibZstdTests
             text = text[..end];
         }
 
-        text = Regex.Replace(text, @"/\*.*?\*/", "", RegexOptions.Singleline);
-        return Regex.Matches(text, @"^" + macro + @"\s+[^;(]*?\b(Z(?:STD|DICT)_\w+)\s*\(", RegexOptions.Multiline)
+        text = Regex.Replace(text, @"/\*.*?\*/", "", RegexOptions.Singleline, TimeSpan.FromSeconds(5));
+        return Regex.Matches(text, @"^" + macro + @"\s+[^;(]*?\b(Z(?:STD|DICT)_\w+)\s*\(", RegexOptions.Multiline, TimeSpan.FromSeconds(5))
             .Select(match => match.Groups[1].Value)
             .Distinct(StringComparer.Ordinal)
             .ToArray();
