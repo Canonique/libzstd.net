@@ -80,7 +80,8 @@ public sealed class ZstdTests
     [Fact]
     public void AWrongChecksumIsCaught()
     {
-        var frame = new ZstdCompressor(new ZstdCompressionOptions { Checksum = true }).Compress(Text);
+        using var compressor = new ZstdCompressor(new ZstdCompressionOptions { Checksum = true });
+        var frame = compressor.Compress(Text);
         frame[^1] ^= 0xFF;
         var error = Assert.Throws<ZstdException>(() => Zstd.Decompress(frame));
         Assert.Equal(ZstdErrorCode.ChecksumWrong, error.ErrorCode);
@@ -138,10 +139,15 @@ public sealed class ZstdTests
         Assert.Equal(data, back.ToArray());
 
         buffer.Position = 0;
-        using var syncReader = new ZstdStream(buffer, CompressionMode.Decompress);
-        var sync = new MemoryStream();
+        Assert.Equal(data, DecompressSync(buffer));
+    }
+
+    private static byte[] DecompressSync(Stream source)
+    {
+        using var syncReader = new ZstdStream(source, CompressionMode.Decompress);
+        using var sync = new MemoryStream();
         syncReader.CopyTo(sync);
-        Assert.Equal(data, sync.ToArray());
+        return sync.ToArray();
     }
 
     [Fact]
@@ -151,7 +157,7 @@ public sealed class ZstdTests
         using var writer = new ZstdStream(buffer, CompressionMode.Compress, leaveOpen: true);
         writer.Write(Text);
         writer.Flush();
-        var reader = new ZstdStream(new MemoryStream(buffer.ToArray()), CompressionMode.Decompress);
+        using var reader = new ZstdStream(new MemoryStream(buffer.ToArray()), CompressionMode.Decompress);
         var read = new byte[Text.Length];
         reader.ReadExactly(read);
         Assert.Equal(Text, read);

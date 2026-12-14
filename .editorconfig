@@ -1,0 +1,28 @@
+# SPDX-FileCopyrightText: 2026 Progmasoft <support@progmasoft.com>
+# SPDX-License-Identifier: BSD-3-Clause
+
+root = true
+
+[*.cs]
+# Strict Microsoft.CodeAnalysis.NetAnalyzers + Meziantou.Analyzer baseline.
+# Suppressions below are strictly limited to verbatim C interop bindings.
+
+[src/Progmasoft.InvokeLibZstd.NET/LibZstd.cs]
+# This package intentionally exposes the 1:1 public P/Invoke API of libzstd.
+dotnet_diagnostic.CA1401.severity = none
+
+[src/Progmasoft.InvokeLibZstd.NET/Types.cs]
+# Verbatim C structs and enums from zstd.h / zdict.h / zstd_errors.h live together in Types.cs.
+dotnet_diagnostic.MA0048.severity = none
+dotnet_diagnostic.CA1008.severity = none
+dotnet_diagnostic.CA1711.severity = none
+
+[src/Progmasoft.LibZstd.NET/Native.cs]
+# Internal SafeHandle wrappers for libzstd native pointers live together in Native.cs.
+dotnet_diagnostic.MA0048.severity = none
+
+[tests/**/*.{cs,vb}]
+# xUnit test classes must be public; deterministic seeded Random is used for test payloads; ConfigureAwait is not required in xUnit tests.
+dotnet_diagnostic.CA1515.severity = none
+dotnet_diagnostic.CA2007.severity = none
+dotnet_diagnostic.CA5394.severity = none

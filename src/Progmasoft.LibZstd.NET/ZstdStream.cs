@@ -3,6 +3,7 @@
 
 using System;
 using System.Buffers;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.IO.Compression;
 using System.Threading;
@@ -23,6 +24,8 @@ public sealed class ZstdStream : Stream
     private readonly bool _leaveOpen;
     private readonly CompressionHandle? _compression;
     private readonly DecompressionHandle? _decompression;
+
+    [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "Borrowed handle reference-counted via DangerousAddRef and DangerousRelease, owned by ZstdDictionary.")]
     private readonly SafeHandle? _dictionary;
     private bool _dictionaryRef;
     private byte[]? _buffer;
@@ -288,30 +291,29 @@ public sealed class ZstdStream : Stream
     /// <inheritdoc/>
     public override async ValueTask DisposeAsync()
     {
-        if (_disposed)
+        if (!_disposed)
         {
-            return;
-        }
-
-        try
-        {
-            if (_compression is not null)
+            try
             {
-                await DrainAsync(ZSTD_EndDirective.ZSTD_e_end, CancellationToken.None).ConfigureAwait(false);
-                await _stream.FlushAsync().ConfigureAwait(false);
+                if (_compression is not null)
+                {
+                    await DrainAsync(ZSTD_EndDirective.ZSTD_e_end, CancellationToken.None).ConfigureAwait(false);
+                    await _stream.FlushAsync().ConfigureAwait(false);
+                }
+            }
+            finally
+            {
+                _disposed = true;
+                Release();
+                if (!_leaveOpen)
+                {
+                    await _stream.DisposeAsync().ConfigureAwait(false);
+                }
             }
         }
-        finally
-        {
-            _disposed = true;
-            Release();
-            if (!_leaveOpen)
-            {
-                await _stream.DisposeAsync().ConfigureAwait(false);
-            }
 
-            GC.SuppressFinalize(this);
-        }
+        await base.DisposeAsync().ConfigureAwait(false);
+        GC.SuppressFinalize(this);
     }
 
     private void Release()

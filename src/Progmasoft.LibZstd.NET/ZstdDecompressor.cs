@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 using System;
+using System.Diagnostics.CodeAnalysis;
 using Progmasoft.InvokeLibZstd;
 using Lib = Progmasoft.InvokeLibZstd.LibZstd;
 
@@ -19,6 +20,8 @@ public sealed unsafe class ZstdDecompressor : IDisposable
     private const int TrustedContentSize = 16 * 1024 * 1024;
 
     private readonly DecompressionHandle _handle;
+
+    [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "Borrowed handle reference-counted via DangerousAddRef and DangerousRelease, owned by ZstdDictionary.")]
     private readonly DecompressionDictionaryHandle? _dictionary;
     private bool _dictionaryRef;
 

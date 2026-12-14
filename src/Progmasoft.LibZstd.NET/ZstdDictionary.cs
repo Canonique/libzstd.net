@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using Progmasoft.InvokeLibZstd;
 using Lib = Progmasoft.InvokeLibZstd.LibZstd;
@@ -14,6 +15,7 @@ namespace Progmasoft.LibZstd;
 /// look alike compress far better. Dispose it after every compressor, decompressor and stream that uses it; they keep
 /// it alive while they do.
 /// </summary>
+[SuppressMessage("Naming", "CA1711:Identifiers should not have incorrect suffix", Justification = "Standard Zstandard compression dictionary terminology.")]
 public sealed unsafe class ZstdDictionary : IDisposable
 {
     /// <summary>The size <c>Train</c> makes by default: 110 KiB, as zstd's tool does.</summary>
