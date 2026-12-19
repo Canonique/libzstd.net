@@ -20,8 +20,8 @@
     <PackageLicenseExpression>BSD-3-Clause</PackageLicenseExpression>
     <!-- Arcade checks the license file against the texts it carries, MIT and Apache-2.0; BSD-3-Clause is not one. -->
     <SuppressLicenseValidation>true</SuppressLicenseValidation>
-    <PackageProjectUrl>https://github.com/Progmasoft/libzstd.net</PackageProjectUrl>
-    <RepositoryUrl>https://github.com/Progmasoft/libzstd.net</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/Canonique/libzstd.net</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/Canonique/libzstd.net</RepositoryUrl>
     <PackageTags>zstd;zstandard;compression</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
