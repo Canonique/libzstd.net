@@ -13,8 +13,9 @@
 
 LibZstd.NET is under the BSD-3-Clause license
 ([LICENSE.txt](https://github.com/Canonique/libzstd.net/blob/main/LICENSE.txt)). The libzstd it carries is used and
-redistributed under its BSD-3-Clause license as well (`THIRD-PARTY-NOTICES.md`). Progmasoft's own code is also covered
-by the [Progmasoft Patent Grant 1.1](https://github.com/Canonique/libzstd.net/blob/main/PATENTS.md).
+redistributed under its BSD-3-Clause license as well (`THIRD-PARTY-NOTICES.md`). Its own code, and not
+libzstd, is also covered by the [patent grants](https://github.com/Canonique/libzstd.net/blob/main/PATENTS.md) of
+Progmasoft and Canonique, each for its own part.
 
 ## Moving from the Progmasoft packages
 
