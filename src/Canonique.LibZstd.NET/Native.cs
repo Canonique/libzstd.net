@@ -1,14 +1,17 @@
 // SPDX-FileCopyrightText: 2026 Progmasoft <support@progmasoft.com>
+// SPDX-FileCopyrightText: 2026 Canonique <contact@canonique.co>
 // SPDX-License-Identifier: BSD-3-Clause
 
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
+using System.Threading;
 using Canonique.InvokeLibZstd;
 using Lib = Canonique.InvokeLibZstd.LibZstd;
 
 namespace Canonique.LibZstd;
 
-/// <summary>The handles of libzstd's objects, and turning its error codes into exceptions.</summary>
+/// <summary>Turning libzstd's error codes into exceptions.</summary>
 internal static unsafe class Native
 {
     /// <summary>Returns <paramref name="result"/>, or throws when it is an error code.</summary>
@@ -35,11 +38,99 @@ internal static unsafe class Native
         => new(ZstdErrorCode.SourceSizeWrong, "The input ends inside a zstd frame.");
 }
 
+/// <summary>A libzstd object, freed once its handle is closed and nothing holds it any more.</summary>
+internal abstract class NativeHandle : SafeHandle
+{
+    protected NativeHandle()
+        : base(IntPtr.Zero, ownsHandle: true)
+    {
+    }
+
+    public override bool IsInvalid => handle == IntPtr.Zero;
+
+    /// <summary>Whether the object was freed; closing alone does not free what is still held.</summary>
+    public bool IsReleased { get; private set; }
+
+    protected sealed override bool ReleaseHandle()
+    {
+        Free();
+        IsReleased = true;
+        return true;
+    }
+
+    /// <summary>Frees the object.</summary>
+    protected abstract void Free();
+}
+
+/// <summary>
+/// A context. It serves one operation at a time, is not freed while one runs, and keeps the dictionary it refers to
+/// alive until it is freed itself, by <c>Dispose</c> or by the finalizer.
+/// </summary>
+internal abstract class ContextHandle : NativeHandle
+{
+    [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "Owned by ZstdDictionary; this holds one reference, taken with DangerousAddRef and given back in Free.")]
+    private NativeHandle? _dictionary;
+    private int _inUse;
+
+    /// <summary>
+    /// Holds the context for one operation. libzstd's contexts are not thread-safe, so a second thread is refused
+    /// instead of corrupting memory, and a <c>Dispose</c> meanwhile frees the context only when the operation ends.
+    /// </summary>
+    public Lease Enter(object owner)
+    {
+        if (Interlocked.Exchange(ref _inUse, 1) != 0)
+        {
+            throw new InvalidOperationException($"This {owner.GetType().Name} is in use on another thread; it serves one at a time.");
+        }
+
+        var added = false;
+        try
+        {
+            ObjectDisposedException.ThrowIf(IsClosed, owner);
+            DangerousAddRef(ref added);
+        }
+        finally
+        {
+            if (!added)
+            {
+                Volatile.Write(ref _inUse, 0);
+            }
+        }
+
+        return new Lease(this);
+    }
+
+    /// <summary>Takes a reference to <paramref name="dictionary"/> for as long as this context lives.</summary>
+    protected void Keep(NativeHandle dictionary)
+    {
+        var added = false;
+        dictionary.DangerousAddRef(ref added);
+        _dictionary = dictionary;
+    }
+
+    protected sealed override void Free()
+    {
+        FreeContext();
+        _dictionary?.DangerousRelease();
+    }
+
+    /// <summary>Frees the context itself.</summary>
+    protected abstract void FreeContext();
+
+    internal readonly ref struct Lease(ContextHandle context)
+    {
+        public void Dispose()
+        {
+            context.DangerousRelease();
+            Volatile.Write(ref context._inUse, 0);
+        }
+    }
+}
+
 /// <summary>A compression context.</summary>
-internal sealed unsafe class CompressionHandle : SafeHandle
+internal sealed unsafe class CompressionHandle : ContextHandle
 {
     public CompressionHandle()
-        : base(IntPtr.Zero, ownsHandle: true)
     {
         SetHandle((nint)Lib.ZSTD_createCCtx());
         if (IsInvalid)
@@ -48,22 +139,23 @@ internal sealed unsafe class CompressionHandle : SafeHandle
         }
     }
 
-    public override bool IsInvalid => handle == IntPtr.Zero;
-
     public ZSTD_CCtx* Pointer => (ZSTD_CCtx*)handle;
 
-    protected override bool ReleaseHandle()
+    /// <summary>Compresses with <paramref name="dictionary"/> from now on.</summary>
+    public void Use(ZstdDictionary dictionary)
     {
-        Lib.ZSTD_freeCCtx((ZSTD_CCtx*)handle);
-        return true;
+        var digested = dictionary.CompressionHandle;
+        Keep(digested);
+        Native.Check(Lib.ZSTD_CCtx_refCDict(Pointer, digested.Pointer));
     }
+
+    protected override void FreeContext() => Lib.ZSTD_freeCCtx(Pointer);
 }
 
 /// <summary>A decompression context.</summary>
-internal sealed unsafe class DecompressionHandle : SafeHandle
+internal sealed unsafe class DecompressionHandle : ContextHandle
 {
     public DecompressionHandle()
-        : base(IntPtr.Zero, ownsHandle: true)
     {
         SetHandle((nint)Lib.ZSTD_createDCtx());
         if (IsInvalid)
@@ -72,22 +164,23 @@ internal sealed unsafe class DecompressionHandle : SafeHandle
         }
     }
 
-    public override bool IsInvalid => handle == IntPtr.Zero;
-
     public ZSTD_DCtx* Pointer => (ZSTD_DCtx*)handle;
 
-    protected override bool ReleaseHandle()
+    /// <summary>Decompresses with <paramref name="dictionary"/> from now on.</summary>
+    public void Use(ZstdDictionary dictionary)
     {
-        Lib.ZSTD_freeDCtx((ZSTD_DCtx*)handle);
-        return true;
+        var digested = dictionary.DecompressionHandle;
+        Keep(digested);
+        Native.Check(Lib.ZSTD_DCtx_refDDict(Pointer, digested.Pointer));
     }
+
+    protected override void FreeContext() => Lib.ZSTD_freeDCtx(Pointer);
 }
 
 /// <summary>A digested compression dictionary.</summary>
-internal sealed unsafe class CompressionDictionaryHandle : SafeHandle
+internal sealed unsafe class CompressionDictionaryHandle : NativeHandle
 {
     public CompressionDictionaryHandle(ReadOnlySpan<byte> dictionary, int level)
-        : base(IntPtr.Zero, ownsHandle: true)
     {
         fixed (byte* data = dictionary)
         {
@@ -100,22 +193,15 @@ internal sealed unsafe class CompressionDictionaryHandle : SafeHandle
         }
     }
 
-    public override bool IsInvalid => handle == IntPtr.Zero;
-
     public ZSTD_CDict* Pointer => (ZSTD_CDict*)handle;
 
-    protected override bool ReleaseHandle()
-    {
-        Lib.ZSTD_freeCDict((ZSTD_CDict*)handle);
-        return true;
-    }
+    protected override void Free() => Lib.ZSTD_freeCDict(Pointer);
 }
 
 /// <summary>A digested decompression dictionary.</summary>
-internal sealed unsafe class DecompressionDictionaryHandle : SafeHandle
+internal sealed unsafe class DecompressionDictionaryHandle : NativeHandle
 {
     public DecompressionDictionaryHandle(ReadOnlySpan<byte> dictionary)
-        : base(IntPtr.Zero, ownsHandle: true)
     {
         fixed (byte* data = dictionary)
         {
@@ -128,13 +214,7 @@ internal sealed unsafe class DecompressionDictionaryHandle : SafeHandle
         }
     }
 
-    public override bool IsInvalid => handle == IntPtr.Zero;
-
     public ZSTD_DDict* Pointer => (ZSTD_DDict*)handle;
 
-    protected override bool ReleaseHandle()
-    {
-        Lib.ZSTD_freeDDict((ZSTD_DDict*)handle);
-        return true;
-    }
+    protected override void Free() => Lib.ZSTD_freeDDict(Pointer);
 }

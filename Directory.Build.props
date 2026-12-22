@@ -1,4 +1,5 @@
 <!-- SPDX-FileCopyrightText: 2026 Progmasoft <support@progmasoft.com> -->
+<!-- SPDX-FileCopyrightText: 2026 Canonique <contact@canonique.co> -->
 <!-- SPDX-License-Identifier: BSD-3-Clause -->
 <Project>
   <Import Project="Sdk.props" Sdk="Microsoft.DotNet.Arcade.Sdk" />
@@ -14,6 +15,11 @@
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <Deterministic>true</Deterministic>
+    <!--
+      Arcade signs with Microsoft's shared key unless told otherwise, which would make Microsoft's public key token part
+      of these assemblies' identity. Without a key of our own they carry no strong name.
+    -->
+    <SignAssembly>false</SignAssembly>
 
     <Authors>Canonique</Authors>
     <Company>Canonique</Company>

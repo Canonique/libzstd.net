@@ -1,16 +1,19 @@
 <!-- SPDX-FileCopyrightText: 2026 Progmasoft <support@progmasoft.com> -->
+<!-- SPDX-FileCopyrightText: 2026 Canonique <contact@canonique.co> -->
 <!-- SPDX-License-Identifier: BSD-3-Clause -->
 <Project>
   <Import Project="Sdk.targets" Sdk="Microsoft.DotNet.Arcade.Sdk" />
 
   <!--
     Arcade's defaults are Microsoft's: the .NET logo as the package icon, Microsoft's copyright, and the servicing flag
-    of Microsoft's own packages. Ours carry no icon, Progmasoft's copyright, and no servicing flag.
+    of Microsoft's own packages, and a license to be accepted before installing. Ours carry no icon, our
+    copyright, no servicing flag, and ask for no acceptance, which BSD-3-Clause does not.
   -->
   <PropertyGroup>
     <PackageIcon />
-    <Copyright>Copyright (c) 2026 Progmasoft</Copyright>
+    <Copyright>Copyright (c) 2026 Progmasoft; Copyright (c) 2026 Canonique</Copyright>
     <Serviceable>false</Serviceable>
+    <PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
   </PropertyGroup>
 
   <!--
@@ -20,5 +23,7 @@
   <PropertyGroup>
     <PackageVersion>$(LibZstdVersion).$(LibZstdBindingRevision)</PackageVersion>
     <PackageVersion Condition="'$(VersionSuffix)' != ''">$(PackageVersion)-$(VersionSuffix)</PackageVersion>
+    <!-- The assemblies say the same, not Arcade's three parts without the release count. -->
+    <InformationalVersion>$(PackageVersion)</InformationalVersion>
   </PropertyGroup>
 </Project>

@@ -1,15 +1,16 @@
 // SPDX-FileCopyrightText: 2026 Progmasoft <support@progmasoft.com>
+// SPDX-FileCopyrightText: 2026 Canonique <contact@canonique.co>
 // SPDX-License-Identifier: BSD-3-Clause
 
 using System;
-using System.Diagnostics.CodeAnalysis;
 using Canonique.InvokeLibZstd;
 using Lib = Canonique.InvokeLibZstd.LibZstd;
 
 namespace Canonique.LibZstd;
 
 /// <summary>
-/// Decompresses one input after another, reusing its memory. Not for two threads at once; give each thread its own.
+/// Decompresses one input after another, reusing its memory. It serves one thread at a time: a call while another runs
+/// is an <see cref="InvalidOperationException"/>, so give each thread its own.
 /// </summary>
 public sealed unsafe class ZstdDecompressor : IDisposable
 {
@@ -21,20 +22,29 @@ public sealed unsafe class ZstdDecompressor : IDisposable
 
     private readonly DecompressionHandle _handle;
 
-    [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "Borrowed handle reference-counted via DangerousAddRef and DangerousRelease, owned by ZstdDictionary.")]
-    private readonly DecompressionDictionaryHandle? _dictionary;
-    private bool _dictionaryRef;
-
     /// <summary>Creates a decompressor.</summary>
-    /// <param name="dictionary">The dictionary the frames were compressed with, if any.</param>
-    /// <param name="maxWindowLog">The binary logarithm of the largest window a frame may need; 0 for libzstd's default (27, 128 MiB).</param>
-    public ZstdDecompressor(ZstdDictionary? dictionary = null, int maxWindowLog = 0)
+    public ZstdDecompressor()
+        : this(new ZstdDecompressionOptions())
     {
-        _handle = Configure(maxWindowLog);
-        if (dictionary is not null)
-        {
-            _dictionary = Attach(_handle, dictionary, ref _dictionaryRef);
-        }
+    }
+
+    /// <summary>Creates a decompressor for frames compressed with a dictionary.</summary>
+    /// <param name="dictionary">The dictionary.</param>
+    /// <exception cref="ObjectDisposedException">The dictionary is disposed.</exception>
+    /// <exception cref="ZstdException">The dictionary is corrupted.</exception>
+    public ZstdDecompressor(ZstdDictionary dictionary)
+        : this(new ZstdDecompressionOptions { Dictionary = dictionary ?? throw new ArgumentNullException(nameof(dictionary)) })
+    {
+    }
+
+    /// <summary>Creates a decompressor with options.</summary>
+    /// <param name="options">How to decompress.</param>
+    /// <exception cref="ObjectDisposedException">The dictionary is disposed.</exception>
+    /// <exception cref="ZstdException">The dictionary is corrupted.</exception>
+    public ZstdDecompressor(ZstdDecompressionOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        _handle = Configure(options);
     }
 
     /// <summary>Decompresses every frame of <paramref name="source"/>.</summary>
@@ -44,7 +54,7 @@ public sealed unsafe class ZstdDecompressor : IDisposable
     /// <exception cref="ZstdException">The input is not whole zstd data, or holds more than <paramref name="maxLength"/> bytes.</exception>
     public byte[] Decompress(ReadOnlySpan<byte> source, int maxLength = int.MaxValue)
     {
-        ObjectDisposedException.ThrowIf(_handle.IsClosed, this);
+        using var lease = _handle.Enter(this);
         ArgumentOutOfRangeException.ThrowIfNegative(maxLength);
         ulong declared;
         nuint first;
@@ -56,20 +66,25 @@ public sealed unsafe class ZstdDecompressor : IDisposable
 
         if (declared == Lib.ZSTD_CONTENTSIZE_ERROR)
         {
+            // Says whether the input is not zstd or only cut short.
+            Zstd.ReadFrameHeader(source);
             throw new ZstdException(ZstdErrorCode.PrefixUnknown, "The input is not zstd data.");
         }
 
-        // One frame that says a size small enough to trust: decompressed in one call into exactly that.
-        if (declared != Lib.ZSTD_CONTENTSIZE_UNKNOWN && first == (nuint)source.Length && declared <= TrustedContentSize)
+        if (declared != Lib.ZSTD_CONTENTSIZE_UNKNOWN)
         {
             if (declared > (ulong)maxLength)
             {
                 throw TooLong(maxLength);
             }
 
-            var exact = new byte[(int)declared];
-            var written = Decompress(source, exact);
-            return written == exact.Length ? exact : exact.AsSpan(0, written).ToArray();
+            // One frame that says a size small enough to trust: decompressed in one call into exactly that.
+            if (first == (nuint)source.Length && declared <= TrustedContentSize)
+            {
+                var exact = new byte[(int)declared];
+                var written = DecompressAtOnce(source, exact);
+                return written == exact.Length ? exact : exact.AsSpan(0, written).ToArray();
+            }
         }
 
         return DecompressGrowing(source, maxLength);
@@ -77,9 +92,14 @@ public sealed unsafe class ZstdDecompressor : IDisposable
 
     /// <summary>Decompresses every frame of <paramref name="source"/>.</summary>
     /// <param name="source">One or more whole frames.</param>
+    /// <param name="maxLength">The most bytes to produce.</param>
     /// <returns>The data.</returns>
-    public byte[] Decompress(byte[] source)
-        => Decompress(new ReadOnlySpan<byte>(source ?? throw new ArgumentNullException(nameof(source))));
+    /// <exception cref="ZstdException">The input is not whole zstd data, or holds more than <paramref name="maxLength"/> bytes.</exception>
+    public byte[] Decompress(byte[] source, int maxLength = int.MaxValue)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        return Decompress(source.AsSpan(), maxLength);
+    }
 
     /// <summary>Decompresses every frame of <paramref name="source"/> into <paramref name="destination"/>.</summary>
     /// <param name="source">One or more whole frames.</param>
@@ -88,41 +108,46 @@ public sealed unsafe class ZstdDecompressor : IDisposable
     /// <exception cref="ZstdException">The input is not whole zstd data, or <paramref name="destination"/> is too small.</exception>
     public int Decompress(ReadOnlySpan<byte> source, Span<byte> destination)
     {
-        ObjectDisposedException.ThrowIf(_handle.IsClosed, this);
-        fixed (byte* src = source)
-        fixed (byte* dst = destination)
+        using var lease = _handle.Enter(this);
+
+        // libzstd takes no input for no frames; here it is data cut before its first byte.
+        if (source.IsEmpty)
         {
-            return (int)Native.Check(Lib.ZSTD_decompressDCtx(_handle.Pointer, dst, (nuint)destination.Length, src, (nuint)source.Length));
+            throw Native.Truncated();
         }
+
+        return DecompressAtOnce(source, destination);
+    }
+
+    /// <summary>Decompresses every frame of <paramref name="source"/> into <paramref name="destination"/>.</summary>
+    /// <param name="source">One or more whole frames.</param>
+    /// <param name="destination">Where to write the data.</param>
+    /// <returns>The data's length.</returns>
+    /// <exception cref="ZstdException">The input is not whole zstd data, or <paramref name="destination"/> is too small.</exception>
+    public int Decompress(byte[] source, byte[] destination)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(destination);
+        return Decompress(source.AsSpan(), destination.AsSpan());
     }
 
     /// <summary>Frees the decompressor's memory.</summary>
-    public void Dispose()
-    {
-        _handle.Dispose();
-        if (_dictionaryRef)
-        {
-            _dictionaryRef = false;
-            _dictionary!.DangerousRelease();
-        }
-    }
+    public void Dispose() => _handle.Dispose();
 
-    /// <summary>A context with the largest window set.</summary>
-    internal static DecompressionHandle Configure(int maxWindowLog)
+    /// <summary>A context with the largest window and the dictionary set.</summary>
+    internal static DecompressionHandle Configure(ZstdDecompressionOptions options)
     {
         var handle = new DecompressionHandle();
         try
         {
-            if (maxWindowLog != 0)
+            if (options.MaxWindowLog != 0)
             {
-                var bounds = Lib.ZSTD_dParam_getBounds(ZSTD_dParameter.ZSTD_d_windowLogMax);
-                if (maxWindowLog < bounds.lowerBound || maxWindowLog > bounds.upperBound)
-                {
-                    throw new ArgumentOutOfRangeException(nameof(maxWindowLog), maxWindowLog,
-                        $"maxWindowLog must be 0 or from {bounds.lowerBound} to {bounds.upperBound}.");
-                }
+                Native.Check(Lib.ZSTD_DCtx_setParameter(handle.Pointer, ZSTD_dParameter.ZSTD_d_windowLogMax, options.MaxWindowLog));
+            }
 
-                Native.Check(Lib.ZSTD_DCtx_setParameter(handle.Pointer, ZSTD_dParameter.ZSTD_d_windowLogMax, maxWindowLog));
+            if (options.Dictionary is not null)
+            {
+                handle.Use(options.Dictionary);
             }
 
             return handle;
@@ -134,23 +159,28 @@ public sealed unsafe class ZstdDecompressor : IDisposable
         }
     }
 
-    /// <summary>Makes the context use the dictionary and keeps the dictionary alive until released.</summary>
-    internal static DecompressionDictionaryHandle Attach(DecompressionHandle handle, ZstdDictionary dictionary, ref bool added)
-    {
-        var digested = dictionary.DecompressionHandle;
-        digested.DangerousAddRef(ref added);
-        Native.Check(Lib.ZSTD_DCtx_refDDict(handle.Pointer, digested.Pointer));
-        return digested;
-    }
-
     private static ZstdException TooLong(int maxLength)
         => new(ZstdErrorCode.DestinationSizeTooSmall, $"The data is longer than {maxLength} bytes.");
+
+    // Every frame in one call, with the context held by the caller.
+    private int DecompressAtOnce(ReadOnlySpan<byte> source, Span<byte> destination)
+    {
+        fixed (byte* src = source)
+        fixed (byte* dst = destination)
+        {
+            return (int)Native.Check(Lib.ZSTD_decompressDCtx(_handle.Pointer, dst, (nuint)destination.Length, src, (nuint)source.Length));
+        }
+    }
 
     // Streams the frames into a buffer that doubles as it fills, up to maxLength.
     private byte[] DecompressGrowing(ReadOnlySpan<byte> source, int maxLength)
     {
         Native.Check(Lib.ZSTD_DCtx_reset(_handle.Pointer, ZSTD_ResetDirective.ZSTD_reset_session_only));
-        var output = new byte[Math.Min(Math.Max(source.Length * 4, 4096), Math.Max(maxLength, 1))];
+
+        // Room for one byte more than allowed: data that is too long shows itself by filling it, while data of exactly
+        // maxLength bytes still has room for libzstd to read the end of its frame.
+        var capacity = (int)Math.Min((long)maxLength + 1, Array.MaxLength);
+        var output = new byte[Math.Clamp((long)source.Length * 4, Math.Min(4096, capacity), capacity)];
         nuint length = 0;
         nuint last = 0;
         fixed (byte* src = source)
@@ -160,12 +190,12 @@ public sealed unsafe class ZstdDecompressor : IDisposable
             {
                 if (length == (nuint)output.Length)
                 {
-                    if (output.Length >= maxLength)
+                    if (output.Length == capacity)
                     {
                         throw TooLong(maxLength);
                     }
 
-                    Array.Resize(ref output, (int)Math.Min((long)output.Length * 2, maxLength));
+                    Array.Resize(ref output, (int)Math.Min((long)output.Length * 2, capacity));
                 }
 
                 fixed (byte* dst = output)
@@ -174,6 +204,11 @@ public sealed unsafe class ZstdDecompressor : IDisposable
                     var before = input.pos;
                     last = Native.Check(Lib.ZSTD_decompressStream((ZSTD_DStream*)_handle.Pointer, &buffer, &input));
                     length = buffer.pos;
+                    if (length > (nuint)maxLength)
+                    {
+                        throw TooLong(maxLength);
+                    }
+
                     if (input.pos == input.size && last != 0 && buffer.pos < buffer.size && before == input.pos)
                     {
                         throw Native.Truncated();
@@ -182,6 +217,6 @@ public sealed unsafe class ZstdDecompressor : IDisposable
             }
         }
 
-        return output.AsSpan(0, (int)length).ToArray();
+        return (int)length == output.Length ? output : output.AsSpan(0, (int)length).ToArray();
     }
 }
