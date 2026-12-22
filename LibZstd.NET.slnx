@@ -1,12 +1,12 @@
 <Solution>
   <Folder Name="/src/">
-    <Project Path="src/Progmasoft.InvokeLibZstd.NET/Progmasoft.InvokeLibZstd.NET.csproj" />
-    <Project Path="src/Progmasoft.LibZstd.NET/Progmasoft.LibZstd.NET.csproj" />
+    <Project Path="src/Canonique.InvokeLibZstd.NET/Canonique.InvokeLibZstd.NET.csproj" />
+    <Project Path="src/Canonique.LibZstd.NET/Canonique.LibZstd.NET.csproj" />
   </Folder>
   <Folder Name="/tests/">
-    <Project Path="tests/Progmasoft.InvokeLibZstd.NET.Tests/Progmasoft.InvokeLibZstd.NET.Tests.csproj" />
-    <Project Path="tests/Progmasoft.LibZstd.NET.Tests/Progmasoft.LibZstd.NET.Tests.csproj" />
-    <Project Path="tests/Progmasoft.LibZstd.NET.FSharp.Tests/Progmasoft.LibZstd.NET.FSharp.Tests.fsproj" />
-    <Project Path="tests/Progmasoft.LibZstd.NET.VisualBasic.Tests/Progmasoft.LibZstd.NET.VisualBasic.Tests.vbproj" />
+    <Project Path="tests/Canonique.InvokeLibZstd.NET.Tests/Canonique.InvokeLibZstd.NET.Tests.csproj" />
+    <Project Path="tests/Canonique.LibZstd.NET.Tests/Canonique.LibZstd.NET.Tests.csproj" />
+    <Project Path="tests/Canonique.LibZstd.NET.FSharp.Tests/Canonique.LibZstd.NET.FSharp.Tests.fsproj" />
+    <Project Path="tests/Canonique.LibZstd.NET.VisualBasic.Tests/Canonique.LibZstd.NET.VisualBasic.Tests.vbproj" />
   </Folder>
 </Solution>

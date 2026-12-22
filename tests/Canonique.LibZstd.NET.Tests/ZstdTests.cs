@@ -7,10 +7,10 @@ using System.IO.Compression;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
-using Progmasoft.LibZstd;
+using Canonique.LibZstd;
 using Xunit;
 
-namespace Progmasoft.LibZstd.Tests;
+namespace Canonique.LibZstd.Tests;
 
 public sealed class ZstdTests
 {
@@ -222,8 +222,8 @@ public sealed class ZstdTests
     [Fact]
     public void TheErrorCodesAreLibZstds()
     {
-        var native = Enum.GetValues<Progmasoft.InvokeLibZstd.ZSTD_ErrorCode>()
-            .Where(code => code != Progmasoft.InvokeLibZstd.ZSTD_ErrorCode.ZSTD_error_maxCode)
+        var native = Enum.GetValues<Canonique.InvokeLibZstd.ZSTD_ErrorCode>()
+            .Where(code => code != Canonique.InvokeLibZstd.ZSTD_ErrorCode.ZSTD_error_maxCode)
             .Select(code => (int)code)
             .Order();
         Assert.Equal(native, Enum.GetValues<ZstdErrorCode>().Select(code => (int)code).Order());

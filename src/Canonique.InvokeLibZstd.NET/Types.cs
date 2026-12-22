@@ -3,7 +3,7 @@
 
 using System.Runtime.InteropServices;
 
-namespace Progmasoft.InvokeLibZstd;
+namespace Canonique.InvokeLibZstd;
 
 /// <summary>A compression context, opaque; only ever used through a pointer.</summary>
 public struct ZSTD_CCtx

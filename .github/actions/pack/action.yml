@@ -39,5 +39,5 @@ runs:
         [ -n "$OFFICIAL_BUILD_ID" ] && set -- "$@" "/p:OfficialBuildId=$OFFICIAL_BUILD_ID"
         [ -n "$FINAL_VERSION_KIND" ] && set -- "$@" "/p:DotNetFinalVersionKind=$FINAL_VERSION_KIND"
         ./build.sh "$@"
-        count=$(unzip -l artifacts/packages/Release/Shipping/Progmasoft.InvokeLibZstd.NET.*.nupkg | grep -c 'runtimes/.*/native/libzstd')
+        count=$(unzip -l artifacts/packages/Release/Shipping/Canonique.InvokeLibZstd.NET.*.nupkg | grep -c 'runtimes/.*/native/libzstd')
         [ "$count" -eq 9 ] || { echo "the Invoke package carries $count libzstd builds, not 9" >&2; exit 1; }

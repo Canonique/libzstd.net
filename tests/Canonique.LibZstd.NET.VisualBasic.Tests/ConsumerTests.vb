@@ -5,7 +5,7 @@ Imports System.IO
 Imports System.IO.Compression
 Imports System.Linq
 Imports System.Text
-Imports Progmasoft.LibZstd
+Imports Canonique.LibZstd
 Imports Xunit
 
 ' Visual Basic is a Tier 2 language of the safe package: it is used here as a consumer would.

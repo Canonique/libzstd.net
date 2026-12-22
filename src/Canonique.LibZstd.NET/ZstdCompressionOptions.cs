@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Progmasoft <support@progmasoft.com>
 // SPDX-License-Identifier: BSD-3-Clause
 
-namespace Progmasoft.LibZstd;
+namespace Canonique.LibZstd;
 
 /// <summary>How <see cref="ZstdCompressor"/> and a compressing <see cref="ZstdStream"/> compress.</summary>
 public sealed class ZstdCompressionOptions

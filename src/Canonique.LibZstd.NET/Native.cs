@@ -3,10 +3,10 @@
 
 using System;
 using System.Runtime.InteropServices;
-using Progmasoft.InvokeLibZstd;
-using Lib = Progmasoft.InvokeLibZstd.LibZstd;
+using Canonique.InvokeLibZstd;
+using Lib = Canonique.InvokeLibZstd.LibZstd;
 
-namespace Progmasoft.LibZstd;
+namespace Canonique.LibZstd;
 
 /// <summary>The handles of libzstd's objects, and turning its error codes into exceptions.</summary>
 internal static unsafe class Native

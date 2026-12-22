@@ -2,6 +2,6 @@
 <!-- SPDX-License-Identifier: BSD-3-Clause -->
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
-    <ProjectReference Include="../../src/Progmasoft.LibZstd.NET/Progmasoft.LibZstd.NET.csproj" />
+    <ProjectReference Include="../../src/Canonique.LibZstd.NET/Canonique.LibZstd.NET.csproj" />
   </ItemGroup>
 </Project>

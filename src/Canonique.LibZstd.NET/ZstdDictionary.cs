@@ -5,10 +5,10 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
-using Progmasoft.InvokeLibZstd;
-using Lib = Progmasoft.InvokeLibZstd.LibZstd;
+using Canonique.InvokeLibZstd;
+using Lib = Canonique.InvokeLibZstd.LibZstd;
 
-namespace Progmasoft.LibZstd;
+namespace Canonique.LibZstd;
 
 /// <summary>
 /// A zstd dictionary, digested once for compression at one level and for decompression, so many small inputs that

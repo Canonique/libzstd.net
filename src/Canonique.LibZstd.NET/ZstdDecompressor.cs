@@ -3,10 +3,10 @@
 
 using System;
 using System.Diagnostics.CodeAnalysis;
-using Progmasoft.InvokeLibZstd;
-using Lib = Progmasoft.InvokeLibZstd.LibZstd;
+using Canonique.InvokeLibZstd;
+using Lib = Canonique.InvokeLibZstd.LibZstd;
 
-namespace Progmasoft.LibZstd;
+namespace Canonique.LibZstd;
 
 /// <summary>
 /// Decompresses one input after another, reusing its memory. Not for two threads at once; give each thread its own.

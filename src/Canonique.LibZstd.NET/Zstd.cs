@@ -3,10 +3,10 @@
 
 using System;
 using System.Runtime.InteropServices;
-using Progmasoft.InvokeLibZstd;
-using Lib = Progmasoft.InvokeLibZstd.LibZstd;
+using Canonique.InvokeLibZstd;
+using Lib = Canonique.InvokeLibZstd.LibZstd;
 
-namespace Progmasoft.LibZstd;
+namespace Canonique.LibZstd;
 
 /// <summary>One-shot compression and decompression, and what libzstd allows.</summary>
 public static unsafe class Zstd

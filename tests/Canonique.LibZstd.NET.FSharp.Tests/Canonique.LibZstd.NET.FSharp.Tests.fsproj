@@ -2,12 +2,12 @@
 <!-- SPDX-License-Identifier: BSD-3-Clause -->
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <RootNamespace>Progmasoft.LibZstd.VisualBasic.Tests</RootNamespace>
-    <OptionStrict>On</OptionStrict>
-    <OptionInfer>On</OptionInfer>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../src/Progmasoft.LibZstd.NET/Progmasoft.LibZstd.NET.csproj" />
+    <Compile Include="ConsumerTests.fs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Canonique.LibZstd.NET/Canonique.LibZstd.NET.csproj" />
   </ItemGroup>
 </Project>

@@ -2,13 +2,13 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 // F# is a Tier 2 language of the safe package: it is used here as a consumer would.
-module Progmasoft.LibZstd.FSharp.Tests.ConsumerTests
+module Canonique.LibZstd.FSharp.Tests.ConsumerTests
 
 open System
 open System.IO
 open System.IO.Compression
 open System.Text
-open Progmasoft.LibZstd
+open Canonique.LibZstd
 open Xunit
 
 let private text = Encoding.UTF8.GetBytes(String.replicate 500 "F# and zstd. ")

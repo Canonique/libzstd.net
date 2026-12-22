@@ -9,10 +9,10 @@ using System.IO.Compression;
 using System.Threading;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
-using Progmasoft.InvokeLibZstd;
-using Lib = Progmasoft.InvokeLibZstd.LibZstd;
+using Canonique.InvokeLibZstd;
+using Lib = Canonique.InvokeLibZstd.LibZstd;
 
-namespace Progmasoft.LibZstd;
+namespace Canonique.LibZstd;
 
 /// <summary>
 /// Compresses what is written to it into another stream, or decompresses what it reads from another stream, as

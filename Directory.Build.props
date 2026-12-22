@@ -15,8 +15,8 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <Deterministic>true</Deterministic>
 
-    <Authors>Progmasoft</Authors>
-    <Company>Progmasoft</Company>
+    <Authors>Canonique</Authors>
+    <Company>Canonique</Company>
     <PackageLicenseExpression>BSD-3-Clause</PackageLicenseExpression>
     <!-- Arcade checks the license file against the texts it carries, MIT and Apache-2.0; BSD-3-Clause is not one. -->
     <SuppressLicenseValidation>true</SuppressLicenseValidation>
