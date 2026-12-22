@@ -85,6 +85,30 @@ public sealed class ZstdSafetyTests
         Assert.Throws<ZstdException>(() => Zstd.Decompress(target.Written.ToArray()));
     }
 
+    // The base stream took every write and then said that it could not pass them on.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AFailedFlushOfTheBaseStreamNeverLeavesAWholeFrame(bool asynchronous)
+    {
+        using var target = new FaultyStream(failingWrite: 0) { FailsToFlush = true };
+        var stream = new ZstdStream(target, CompressionMode.Compress, leaveOpen: true);
+        await stream.WriteAsync(Random(1000, 13), CancellationToken.None);
+        if (asynchronous)
+        {
+            await Assert.ThrowsAsync<IOException>(() => stream.FlushAsync(CancellationToken.None));
+        }
+        else
+        {
+            Assert.Throws<IOException>(stream.Flush);
+        }
+
+        target.FailsToFlush = false;
+        Assert.Throws<IOException>(() => stream.WriteByte(1));
+        await stream.DisposeAsync();
+        Assert.Throws<ZstdException>(() => Zstd.Decompress(target.Written.ToArray()));
+    }
+
     [Fact]
     public async Task ACanceledWriteTakesNothing()
     {
@@ -300,6 +324,7 @@ public sealed class ZstdSafetyTests
     }
 
     [Fact]
+    [SuppressMessage("Major Code Smell", "S1215:\"GC.Collect\" should not be called", Justification = "The test is about what a finalizer frees, so it needs one to run.")]
     public void ADictionaryIsFreedWithTheForgottenCompressorThatUsedIt()
     {
         var dictionary = new ZstdDictionary("shared words shared words"u8);
@@ -375,6 +400,16 @@ public sealed class ZstdSafetyTests
     private sealed class FaultyStream(int failingWrite) : MemoryWriter
     {
         private int _writes;
+
+        public bool FailsToFlush { get; set; }
+
+        public override void Flush()
+        {
+            if (FailsToFlush)
+            {
+                throw new IOException("the flush failed");
+            }
+        }
 
         public override void Write(ReadOnlySpan<byte> buffer)
         {

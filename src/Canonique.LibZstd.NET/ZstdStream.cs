@@ -273,12 +273,17 @@ public sealed class ZstdStream : Stream
             return;
         }
 
-        ThrowIfFailed();
         Enter();
         try
         {
             Drain(ZSTD_EndDirective.ZSTD_e_flush);
             _stream.Flush();
+        }
+        catch (Exception error)
+        {
+            // What the base stream still held may be gone, though it took every write.
+            _failure = error;
+            throw;
         }
         finally
         {
@@ -295,13 +300,17 @@ public sealed class ZstdStream : Stream
             return;
         }
 
-        ThrowIfFailed();
         cancellationToken.ThrowIfCancellationRequested();
         Enter();
         try
         {
             await DrainAsync(ZSTD_EndDirective.ZSTD_e_flush, cancellationToken).ConfigureAwait(false);
             await _stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception error)
+        {
+            _failure = error;
+            throw;
         }
         finally
         {
@@ -415,6 +424,18 @@ public sealed class ZstdStream : Stream
             ObjectDisposedException.ThrowIf(_disposed, this);
             throw new InvalidOperationException("The stream is in use; it serves one read, write or flush at a time.");
         }
+
+        // Asked here and nowhere before: until now another operation could still have been the one that fails.
+        try
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            ThrowIfFailed();
+        }
+        catch
+        {
+            Leave();
+            throw;
+        }
     }
 
     private void Leave() => Volatile.Write(ref _busy, 0);
@@ -426,8 +447,6 @@ public sealed class ZstdStream : Stream
         {
             throw new NotSupportedException("A compressing stream cannot be read from.");
         }
-
-        ThrowIfFailed();
     }
 
     private void EnsureWritable()
@@ -437,8 +456,6 @@ public sealed class ZstdStream : Stream
         {
             throw new NotSupportedException("A decompressing stream cannot be written to.");
         }
-
-        ThrowIfFailed();
     }
 
     private void ThrowIfFailed()
