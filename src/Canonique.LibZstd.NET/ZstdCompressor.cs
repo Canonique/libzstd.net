@@ -1,42 +1,38 @@
 // SPDX-FileCopyrightText: 2026 Progmasoft <support@progmasoft.com>
+// SPDX-FileCopyrightText: 2026 Canonique <contact@canonique.co>
 // SPDX-License-Identifier: BSD-3-Clause
 
 using System;
-using System.Diagnostics.CodeAnalysis;
 using Canonique.InvokeLibZstd;
 using Lib = Canonique.InvokeLibZstd.LibZstd;
 
 namespace Canonique.LibZstd;
 
 /// <summary>
-/// Compresses one input after another with the same options, reusing its memory. Not for two threads at once; give
-/// each thread its own.
+/// Compresses one input after another with the same options, reusing its memory. It serves one thread at a time: a call
+/// while another runs is an <see cref="InvalidOperationException"/>, so give each thread its own.
 /// </summary>
 public sealed unsafe class ZstdCompressor : IDisposable
 {
     private readonly CompressionHandle _handle;
 
-    [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "Borrowed handle reference-counted via DangerousAddRef and DangerousRelease, owned by ZstdDictionary.")]
-    private readonly CompressionDictionaryHandle? _dictionary;
-    private bool _dictionaryRef;
-
     /// <summary>Creates a compressor at a level.</summary>
     /// <param name="level">The compression level.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The level is outside what libzstd allows.</exception>
     public ZstdCompressor(int level = Zstd.DefaultLevel)
-        : this(new ZstdCompressionOptions { Level = level })
     {
+        Zstd.CheckLevel(level, nameof(level));
+        _handle = Configure(new ZstdCompressionOptions { Level = level });
     }
 
     /// <summary>Creates a compressor with options.</summary>
     /// <param name="options">How to compress.</param>
+    /// <exception cref="ObjectDisposedException">The dictionary is disposed.</exception>
+    /// <exception cref="ZstdException">The dictionary is corrupted, or the options cannot be used together.</exception>
     public ZstdCompressor(ZstdCompressionOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
         _handle = Configure(options);
-        if (options.Dictionary is not null)
-        {
-            _dictionary = Attach(_handle, options.Dictionary, ref _dictionaryRef);
-        }
     }
 
     /// <summary>Compresses <paramref name="source"/> into one frame.</summary>
@@ -45,7 +41,7 @@ public sealed unsafe class ZstdCompressor : IDisposable
     public byte[] Compress(ReadOnlySpan<byte> source)
     {
         var destination = new byte[Zstd.GetMaxCompressedLength(source.Length)];
-        var written = Compress(source, destination);
+        var written = Compress(source, destination.AsSpan());
         return destination.AsSpan(0, written).ToArray();
     }
 
@@ -53,7 +49,10 @@ public sealed unsafe class ZstdCompressor : IDisposable
     /// <param name="source">The data.</param>
     /// <returns>The frame.</returns>
     public byte[] Compress(byte[] source)
-        => Compress(new ReadOnlySpan<byte>(source ?? throw new ArgumentNullException(nameof(source))));
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        return Compress(source.AsSpan());
+    }
 
     /// <summary>Compresses <paramref name="source"/> into one frame in <paramref name="destination"/>.</summary>
     /// <param name="source">The data.</param>
@@ -62,12 +61,20 @@ public sealed unsafe class ZstdCompressor : IDisposable
     /// <exception cref="ZstdException"><paramref name="destination"/> is too small.</exception>
     public int Compress(ReadOnlySpan<byte> source, Span<byte> destination)
     {
-        ObjectDisposedException.ThrowIf(_handle.IsClosed, this);
-        fixed (byte* src = source)
-        fixed (byte* dst = destination)
-        {
-            return (int)Native.Check(Lib.ZSTD_compress2(_handle.Pointer, dst, (nuint)destination.Length, src, (nuint)source.Length));
-        }
+        using var lease = _handle.Enter(this);
+        return (int)Native.Check(Compress2(source, destination));
+    }
+
+    /// <summary>Compresses <paramref name="source"/> into one frame in <paramref name="destination"/>.</summary>
+    /// <param name="source">The data.</param>
+    /// <param name="destination">Where to write the frame; <see cref="Zstd.GetMaxCompressedLength"/> is always enough.</param>
+    /// <returns>The frame's length.</returns>
+    /// <exception cref="ZstdException"><paramref name="destination"/> is too small.</exception>
+    public int Compress(byte[] source, byte[] destination)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(destination);
+        return Compress(source.AsSpan(), destination.AsSpan());
     }
 
     /// <summary>Compresses <paramref name="source"/> into one frame in <paramref name="destination"/>.</summary>
@@ -77,14 +84,8 @@ public sealed unsafe class ZstdCompressor : IDisposable
     /// <returns>Whether <paramref name="destination"/> was large enough.</returns>
     public bool TryCompress(ReadOnlySpan<byte> source, Span<byte> destination, out int written)
     {
-        ObjectDisposedException.ThrowIf(_handle.IsClosed, this);
-        nuint result;
-        fixed (byte* src = source)
-        fixed (byte* dst = destination)
-        {
-            result = Lib.ZSTD_compress2(_handle.Pointer, dst, (nuint)destination.Length, src, (nuint)source.Length);
-        }
-
+        using var lease = _handle.Enter(this);
+        var result = Compress2(source, destination);
         if (Lib.ZSTD_isError(result) != 0)
         {
             if (Lib.ZSTD_getErrorCode(result) == ZSTD_ErrorCode.ZSTD_error_dstSize_tooSmall)
@@ -100,40 +101,47 @@ public sealed unsafe class ZstdCompressor : IDisposable
         return true;
     }
 
-    /// <summary>Frees the compressor's memory.</summary>
-    public void Dispose()
+    /// <summary>Compresses <paramref name="source"/> into one frame in <paramref name="destination"/>.</summary>
+    /// <param name="source">The data.</param>
+    /// <param name="destination">Where to write the frame.</param>
+    /// <param name="written">The frame's length, or 0.</param>
+    /// <returns>Whether <paramref name="destination"/> was large enough.</returns>
+    public bool TryCompress(byte[] source, byte[] destination, out int written)
     {
-        _handle.Dispose();
-        if (_dictionaryRef)
-        {
-            _dictionaryRef = false;
-            _dictionary!.DangerousRelease();
-        }
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(destination);
+        return TryCompress(source.AsSpan(), destination.AsSpan(), out written);
     }
 
-    /// <summary>A context with the options set, checked against libzstd's bounds.</summary>
+    /// <summary>Frees the compressor's memory.</summary>
+    public void Dispose() => _handle.Dispose();
+
+    /// <summary>A context with the options and the dictionary set.</summary>
     internal static CompressionHandle Configure(ZstdCompressionOptions options)
     {
-        Zstd.CheckLevel(options.Level, nameof(options.Level));
-        ArgumentOutOfRangeException.ThrowIfNegative(options.Workers, nameof(options));
         var handle = new CompressionHandle();
         try
         {
-            Set(handle, ZSTD_cParameter.ZSTD_c_compressionLevel, options.Level, nameof(options.Level));
-            Set(handle, ZSTD_cParameter.ZSTD_c_checksumFlag, options.Checksum ? 1 : 0, nameof(options.Checksum));
+            Set(handle, ZSTD_cParameter.ZSTD_c_compressionLevel, options.Level);
+            Set(handle, ZSTD_cParameter.ZSTD_c_checksumFlag, options.Checksum ? 1 : 0);
             if (options.Workers > 0)
             {
-                Set(handle, ZSTD_cParameter.ZSTD_c_nbWorkers, options.Workers, nameof(options.Workers));
+                Set(handle, ZSTD_cParameter.ZSTD_c_nbWorkers, options.Workers);
             }
 
             if (options.WindowLog != 0)
             {
-                Set(handle, ZSTD_cParameter.ZSTD_c_windowLog, options.WindowLog, nameof(options.WindowLog));
+                Set(handle, ZSTD_cParameter.ZSTD_c_windowLog, options.WindowLog);
             }
 
             if (options.LongDistanceMatching)
             {
-                Set(handle, ZSTD_cParameter.ZSTD_c_enableLongDistanceMatching, 1, nameof(options.LongDistanceMatching));
+                Set(handle, ZSTD_cParameter.ZSTD_c_enableLongDistanceMatching, 1);
+            }
+
+            if (options.Dictionary is not null)
+            {
+                handle.Use(options.Dictionary);
             }
 
             return handle;
@@ -145,23 +153,16 @@ public sealed unsafe class ZstdCompressor : IDisposable
         }
     }
 
-    /// <summary>Makes the context use the dictionary and keeps the dictionary alive until released.</summary>
-    internal static CompressionDictionaryHandle Attach(CompressionHandle handle, ZstdDictionary dictionary, ref bool added)
-    {
-        var digested = dictionary.CompressionHandle;
-        digested.DangerousAddRef(ref added);
-        Native.Check(Lib.ZSTD_CCtx_refCDict(handle.Pointer, digested.Pointer));
-        return digested;
-    }
+    private static void Set(CompressionHandle handle, ZSTD_cParameter parameter, int value)
+        => Native.Check(Lib.ZSTD_CCtx_setParameter(handle.Pointer, parameter, value));
 
-    private static void Set(CompressionHandle handle, ZSTD_cParameter parameter, int value, string name)
+    // One frame, with the context held by the caller.
+    private nuint Compress2(ReadOnlySpan<byte> source, Span<byte> destination)
     {
-        var bounds = Lib.ZSTD_cParam_getBounds(parameter);
-        if (Lib.ZSTD_isError(bounds.error) == 0 && (value < bounds.lowerBound || value > bounds.upperBound))
+        fixed (byte* src = source)
+        fixed (byte* dst = destination)
         {
-            throw new ArgumentOutOfRangeException(name, value, $"{name} must be from {bounds.lowerBound} to {bounds.upperBound}.");
+            return Lib.ZSTD_compress2(_handle.Pointer, dst, (nuint)destination.Length, src, (nuint)source.Length);
         }
-
-        Native.Check(Lib.ZSTD_CCtx_setParameter(handle.Pointer, parameter, value));
     }
 }

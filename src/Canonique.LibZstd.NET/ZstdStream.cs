@@ -1,13 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Progmasoft <support@progmasoft.com>
+// SPDX-FileCopyrightText: 2026 Canonique <contact@canonique.co>
 // SPDX-License-Identifier: BSD-3-Clause
 
 using System;
 using System.Buffers;
-using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.IO.Compression;
 using System.Threading;
-using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using Canonique.InvokeLibZstd;
 using Lib = Canonique.InvokeLibZstd.LibZstd;
@@ -16,32 +15,51 @@ namespace Canonique.LibZstd;
 
 /// <summary>
 /// Compresses what is written to it into another stream, or decompresses what it reads from another stream, as
-/// <see cref="BrotliStream"/> and <see cref="GZipStream"/> do. A compressing stream ends its frame when disposed.
+/// <see cref="BrotliStream"/> and <see cref="GZipStream"/> do.
 /// </summary>
+/// <remarks>
+/// <para>A compressing stream ends its frame when disposed. Once a write or a flush fails or is canceled, part of the
+/// compressed data may be lost, so every later write and flush is an <see cref="IOException"/> and the frame is never
+/// ended: a reader sees cut input, not data with a gap.</para>
+/// <para>A decompressing stream reads frame after frame to the end of the base stream. A frame's checksum is checked at
+/// its end, after its data has been returned: read until <c>Read</c> returns 0 before trusting what was read.</para>
+/// <para>One read, write or flush runs at a time; a second one is an <see cref="InvalidOperationException"/>.</para>
+/// </remarks>
 public sealed class ZstdStream : Stream
 {
     private readonly Stream _stream;
     private readonly bool _leaveOpen;
     private readonly CompressionHandle? _compression;
     private readonly DecompressionHandle? _decompression;
-
-    [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "Borrowed handle reference-counted via DangerousAddRef and DangerousRelease, owned by ZstdDictionary.")]
-    private readonly SafeHandle? _dictionary;
-    private bool _dictionaryRef;
     private byte[]? _buffer;
     private int _bufferStart;
     private int _bufferEnd;
     private nuint _frameLeft;
     private bool _readAny;
     private bool _disposed;
+    private int _busy;
+    private Exception? _failure;
 
     /// <summary>Compresses into, or decompresses from, <paramref name="stream"/>.</summary>
     /// <param name="stream">The stream of compressed data.</param>
     /// <param name="mode">Whether to compress or to decompress.</param>
     /// <param name="leaveOpen">Whether <paramref name="stream"/> stays open when this one is disposed.</param>
     public ZstdStream(Stream stream, CompressionMode mode, bool leaveOpen = false)
-        : this(stream, mode, mode == CompressionMode.Compress ? new ZstdCompressionOptions() : null, null, 0, leaveOpen)
     {
+        ArgumentNullException.ThrowIfNull(stream);
+        _stream = stream;
+        _leaveOpen = leaveOpen;
+        switch (mode)
+        {
+            case CompressionMode.Compress:
+                (_compression, _buffer) = OpenToCompress(stream, new ZstdCompressionOptions());
+                break;
+            case CompressionMode.Decompress:
+                (_decompression, _buffer) = OpenToDecompress(stream, new ZstdDecompressionOptions());
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(mode), mode, "The mode is neither Compress nor Decompress.");
+        }
     }
 
     /// <summary>Compresses into <paramref name="stream"/> with options.</summary>
@@ -49,59 +67,25 @@ public sealed class ZstdStream : Stream
     /// <param name="options">How to compress.</param>
     /// <param name="leaveOpen">Whether <paramref name="stream"/> stays open when this one is disposed.</param>
     public ZstdStream(Stream stream, ZstdCompressionOptions options, bool leaveOpen = false)
-        : this(stream, CompressionMode.Compress, options ?? throw new ArgumentNullException(nameof(options)), null, 0, leaveOpen)
-    {
-    }
-
-    /// <summary>Decompresses from <paramref name="stream"/>, with a dictionary or a window limit.</summary>
-    /// <param name="stream">The stream to read the compressed data from.</param>
-    /// <param name="dictionary">The dictionary the frames were compressed with, if any.</param>
-    /// <param name="maxWindowLog">The binary logarithm of the largest window a frame may need; 0 for libzstd's default.</param>
-    /// <param name="leaveOpen">Whether <paramref name="stream"/> stays open when this one is disposed.</param>
-    public ZstdStream(Stream stream, ZstdDictionary? dictionary, int maxWindowLog = 0, bool leaveOpen = false)
-        : this(stream, CompressionMode.Decompress, null, dictionary, maxWindowLog, leaveOpen)
-    {
-    }
-
-    private ZstdStream(Stream stream, CompressionMode mode, ZstdCompressionOptions? options, ZstdDictionary? dictionary, int maxWindowLog, bool leaveOpen)
     {
         ArgumentNullException.ThrowIfNull(stream);
+        ArgumentNullException.ThrowIfNull(options);
         _stream = stream;
         _leaveOpen = leaveOpen;
-        if (mode == CompressionMode.Compress)
-        {
-            if (!stream.CanWrite)
-            {
-                throw new ArgumentException("The stream cannot be written to.", nameof(stream));
-            }
+        (_compression, _buffer) = OpenToCompress(stream, options);
+    }
 
-            _compression = ZstdCompressor.Configure(options!);
-            if (options!.Dictionary is not null)
-            {
-                _dictionary = ZstdCompressor.Attach(_compression, options.Dictionary, ref _dictionaryRef);
-            }
-
-            _buffer = ArrayPool<byte>.Shared.Rent((int)Lib.ZSTD_CStreamOutSize());
-        }
-        else if (mode == CompressionMode.Decompress)
-        {
-            if (!stream.CanRead)
-            {
-                throw new ArgumentException("The stream cannot be read from.", nameof(stream));
-            }
-
-            _decompression = ZstdDecompressor.Configure(maxWindowLog);
-            if (dictionary is not null)
-            {
-                _dictionary = ZstdDecompressor.Attach(_decompression, dictionary, ref _dictionaryRef);
-            }
-
-            _buffer = ArrayPool<byte>.Shared.Rent((int)Lib.ZSTD_DStreamInSize());
-        }
-        else
-        {
-            throw new ArgumentOutOfRangeException(nameof(mode), mode, "The mode is neither Compress nor Decompress.");
-        }
+    /// <summary>Decompresses from <paramref name="stream"/> with options: a dictionary, or a window limit.</summary>
+    /// <param name="stream">The stream to read the compressed data from.</param>
+    /// <param name="options">How to decompress.</param>
+    /// <param name="leaveOpen">Whether <paramref name="stream"/> stays open when this one is disposed.</param>
+    public ZstdStream(Stream stream, ZstdDecompressionOptions options, bool leaveOpen = false)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        ArgumentNullException.ThrowIfNull(options);
+        _stream = stream;
+        _leaveOpen = leaveOpen;
+        (_decompression, _buffer) = OpenToDecompress(stream, options);
     }
 
     /// <summary>The stream of compressed data.</summary>
@@ -143,17 +127,25 @@ public sealed class ZstdStream : Stream
     public override int Read(Span<byte> buffer)
     {
         EnsureReadable();
-        while (true)
+        Enter();
+        try
         {
-            if (TryDecompress(buffer, out var produced))
+            while (true)
             {
-                return produced;
-            }
+                if (TryDecompress(buffer, out var produced))
+                {
+                    return produced;
+                }
 
-            if (_bufferStart == _bufferEnd && !Fill(_stream.Read(_buffer!, 0, _buffer!.Length)))
-            {
-                return 0;
+                if (_bufferStart == _bufferEnd && !Fill(_stream.Read(_buffer!, 0, _buffer!.Length)))
+                {
+                    return 0;
+                }
             }
+        }
+        finally
+        {
+            Leave();
         }
     }
 
@@ -168,17 +160,26 @@ public sealed class ZstdStream : Stream
     public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
     {
         EnsureReadable();
-        while (true)
+        cancellationToken.ThrowIfCancellationRequested();
+        Enter();
+        try
         {
-            if (TryDecompress(buffer.Span, out var produced))
+            while (true)
             {
-                return produced;
-            }
+                if (TryDecompress(buffer.Span, out var produced))
+                {
+                    return produced;
+                }
 
-            if (_bufferStart == _bufferEnd && !Fill(await _stream.ReadAsync(_buffer.AsMemory(), cancellationToken).ConfigureAwait(false)))
-            {
-                return 0;
+                if (_bufferStart == _bufferEnd && !Fill(await _stream.ReadAsync(_buffer.AsMemory(), cancellationToken).ConfigureAwait(false)))
+                {
+                    return 0;
+                }
             }
+        }
+        finally
+        {
+            Leave();
         }
     }
 
@@ -200,14 +201,27 @@ public sealed class ZstdStream : Stream
     public override void Write(ReadOnlySpan<byte> buffer)
     {
         EnsureWritable();
-        var consumed = 0;
-        do
+        Enter();
+        try
         {
-            Compress(buffer[consumed..], ZSTD_EndDirective.ZSTD_e_continue, out var taken, out var produced);
-            consumed += taken;
-            _stream.Write(_buffer!, 0, produced);
+            var consumed = 0;
+            do
+            {
+                Compress(buffer[consumed..], ZSTD_EndDirective.ZSTD_e_continue, out var taken, out var produced);
+                consumed += taken;
+                Send(produced);
+            }
+            while (consumed < buffer.Length);
         }
-        while (consumed < buffer.Length);
+        catch (Exception error)
+        {
+            _failure = error;
+            throw;
+        }
+        finally
+        {
+            Leave();
+        }
     }
 
     /// <inheritdoc/>
@@ -221,14 +235,30 @@ public sealed class ZstdStream : Stream
     public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
     {
         EnsureWritable();
-        var consumed = 0;
-        do
+
+        // Before anything is compressed, so a write canceled from the start leaves the stream as it was.
+        cancellationToken.ThrowIfCancellationRequested();
+        Enter();
+        try
         {
-            Compress(buffer.Span[consumed..], ZSTD_EndDirective.ZSTD_e_continue, out var taken, out var produced);
-            consumed += taken;
-            await _stream.WriteAsync(_buffer.AsMemory(0, produced), cancellationToken).ConfigureAwait(false);
+            var consumed = 0;
+            do
+            {
+                Compress(buffer.Span[consumed..], ZSTD_EndDirective.ZSTD_e_continue, out var taken, out var produced);
+                consumed += taken;
+                await SendAsync(produced, cancellationToken).ConfigureAwait(false);
+            }
+            while (consumed < buffer.Length);
         }
-        while (consumed < buffer.Length);
+        catch (Exception error)
+        {
+            _failure = error;
+            throw;
+        }
+        finally
+        {
+            Leave();
+        }
     }
 
     /// <inheritdoc/>
@@ -238,10 +268,26 @@ public sealed class ZstdStream : Stream
     public override void Flush()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (_compression is not null)
+        if (_compression is null)
+        {
+            return;
+        }
+
+        Enter();
+        try
         {
             Drain(ZSTD_EndDirective.ZSTD_e_flush);
             _stream.Flush();
+        }
+        catch (Exception error)
+        {
+            // What the base stream still held may be gone, though it took every write.
+            _failure = error;
+            throw;
+        }
+        finally
+        {
+            Leave();
         }
     }
 
@@ -249,10 +295,26 @@ public sealed class ZstdStream : Stream
     public override async Task FlushAsync(CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (_compression is not null)
+        if (_compression is null)
+        {
+            return;
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        Enter();
+        try
         {
             await DrainAsync(ZSTD_EndDirective.ZSTD_e_flush, cancellationToken).ConfigureAwait(false);
             await _stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception error)
+        {
+            _failure = error;
+            throw;
+        }
+        finally
+        {
+            Leave();
         }
     }
 
@@ -264,9 +326,14 @@ public sealed class ZstdStream : Stream
             return;
         }
 
+        _disposed = true;
+
+        // Taken and never given back. When an operation is still running, its context and buffer are not to be touched:
+        // the frame stays unended, the context is freed when the operation lets go, and the buffer goes to the collector.
+        var idle = Interlocked.Exchange(ref _busy, 1) == 0;
         try
         {
-            if (disposing && _compression is not null)
+            if (disposing && idle && _compression is not null && _failure is null)
             {
                 Drain(ZSTD_EndDirective.ZSTD_e_end);
                 _stream.Flush();
@@ -274,10 +341,9 @@ public sealed class ZstdStream : Stream
         }
         finally
         {
-            _disposed = true;
             if (disposing)
             {
-                Release();
+                Release(idle);
                 if (!_leaveOpen)
                 {
                     _stream.Dispose();
@@ -293,9 +359,11 @@ public sealed class ZstdStream : Stream
     {
         if (!_disposed)
         {
+            _disposed = true;
+            var idle = Interlocked.Exchange(ref _busy, 1) == 0;
             try
             {
-                if (_compression is not null)
+                if (idle && _compression is not null && _failure is null)
                 {
                     await DrainAsync(ZSTD_EndDirective.ZSTD_e_end, CancellationToken.None).ConfigureAwait(false);
                     await _stream.FlushAsync().ConfigureAwait(false);
@@ -303,8 +371,7 @@ public sealed class ZstdStream : Stream
             }
             finally
             {
-                _disposed = true;
-                Release();
+                Release(idle);
                 if (!_leaveOpen)
                 {
                     await _stream.DisposeAsync().ConfigureAwait(false);
@@ -316,22 +383,62 @@ public sealed class ZstdStream : Stream
         GC.SuppressFinalize(this);
     }
 
-    private void Release()
+    private static (CompressionHandle Context, byte[] Buffer) OpenToCompress(Stream stream, ZstdCompressionOptions options)
+    {
+        if (!stream.CanWrite)
+        {
+            throw new ArgumentException("The stream cannot be written to.", nameof(stream));
+        }
+
+        var context = ZstdCompressor.Configure(options);
+        return (context, ArrayPool<byte>.Shared.Rent((int)Lib.ZSTD_CStreamOutSize()));
+    }
+
+    private static (DecompressionHandle Context, byte[] Buffer) OpenToDecompress(Stream stream, ZstdDecompressionOptions options)
+    {
+        if (!stream.CanRead)
+        {
+            throw new ArgumentException("The stream cannot be read from.", nameof(stream));
+        }
+
+        var context = ZstdDecompressor.Configure(options);
+        return (context, ArrayPool<byte>.Shared.Rent((int)Lib.ZSTD_DStreamInSize()));
+    }
+
+    private void Release(bool idle)
     {
         _compression?.Dispose();
         _decompression?.Dispose();
-        if (_dictionaryRef)
-        {
-            _dictionaryRef = false;
-            _dictionary!.DangerousRelease();
-        }
-
-        if (_buffer is not null)
+        if (idle && _buffer is not null)
         {
             ArrayPool<byte>.Shared.Return(_buffer);
             _buffer = null;
         }
     }
+
+    // The buffer and the positions in it are one operation's at a time: two at once would read out of bounds.
+    private void Enter()
+    {
+        if (Interlocked.Exchange(ref _busy, 1) != 0)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            throw new InvalidOperationException("The stream is in use; it serves one read, write or flush at a time.");
+        }
+
+        // Asked here and nowhere before: until now another operation could still have been the one that fails.
+        try
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            ThrowIfFailed();
+        }
+        catch
+        {
+            Leave();
+            throw;
+        }
+    }
+
+    private void Leave() => Volatile.Write(ref _busy, 0);
 
     private void EnsureReadable()
     {
@@ -351,9 +458,24 @@ public sealed class ZstdStream : Stream
         }
     }
 
+    private void ThrowIfFailed()
+    {
+        // libzstd's state is undefined after it reports corrupted data, so the same error is all there is to say.
+        if (_failure is ZstdException corrupted && _decompression is not null)
+        {
+            throw new ZstdException(corrupted.ErrorCode, corrupted.Message);
+        }
+
+        if (_failure is not null)
+        {
+            throw new IOException("An earlier write or flush failed, so the compressed stream is incomplete.", _failure);
+        }
+    }
+
     // Takes what the base stream gave; false at its end, after checking the last frame ended.
     private bool Fill(int read)
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
         if (read == 0)
         {
             if (_readAny && _frameLeft != 0)
@@ -384,12 +506,21 @@ public sealed class ZstdStream : Stream
             return false;
         }
 
+        using var lease = _decompression!.Enter(this);
         fixed (byte* src = _buffer)
         fixed (byte* dst = destination)
         {
             var input = new ZSTD_inBuffer { src = src + _bufferStart, size = (nuint)(_bufferEnd - _bufferStart) };
             var output = new ZSTD_outBuffer { dst = dst, size = (nuint)destination.Length };
-            _frameLeft = Native.Check(Lib.ZSTD_decompressStream((ZSTD_DStream*)_decompression!.Pointer, &output, &input));
+            var left = Lib.ZSTD_decompressStream((ZSTD_DStream*)_decompression.Pointer, &output, &input);
+            if (Lib.ZSTD_isError(left) != 0)
+            {
+                var error = Native.Error(left);
+                _failure = error;
+                throw error;
+            }
+
+            _frameLeft = left;
             _bufferStart += (int)input.pos;
             produced = (int)output.pos;
         }
@@ -397,40 +528,68 @@ public sealed class ZstdStream : Stream
         return produced > 0;
     }
 
-    // Compresses source into the buffer; how much it took and how much it wrote.
+    // Compresses source into the buffer; how much it took, how much it wrote, and what libzstd still holds.
     private unsafe nuint Compress(ReadOnlySpan<byte> source, ZSTD_EndDirective directive, out int taken, out int produced)
     {
+        using var lease = _compression!.Enter(this);
         fixed (byte* src = source)
         fixed (byte* dst = _buffer)
         {
             var input = new ZSTD_inBuffer { src = src, size = (nuint)source.Length };
             var output = new ZSTD_outBuffer { dst = dst, size = (nuint)_buffer!.Length };
-            var left = Native.Check(Lib.ZSTD_compressStream2(_compression!.Pointer, &output, &input, directive));
+            var left = Native.Check(Lib.ZSTD_compressStream2(_compression.Pointer, &output, &input, directive));
             taken = (int)input.pos;
             produced = (int)output.pos;
             return left;
         }
     }
 
+    private void Send(int length)
+    {
+        if (length > 0)
+        {
+            _stream.Write(_buffer!, 0, length);
+        }
+    }
+
+    private ValueTask SendAsync(int length, CancellationToken cancellationToken)
+        => length > 0 ? _stream.WriteAsync(_buffer.AsMemory(0, length), cancellationToken) : ValueTask.CompletedTask;
+
     private void Drain(ZSTD_EndDirective directive)
     {
-        nuint left;
-        do
+        try
         {
-            left = Compress(default, directive, out _, out var produced);
-            _stream.Write(_buffer!, 0, produced);
+            nuint left;
+            do
+            {
+                left = Compress(default, directive, out _, out var produced);
+                Send(produced);
+            }
+            while (left != 0);
         }
-        while (left != 0);
+        catch (Exception error)
+        {
+            _failure = error;
+            throw;
+        }
     }
 
     private async Task DrainAsync(ZSTD_EndDirective directive, CancellationToken cancellationToken)
     {
-        nuint left;
-        do
+        try
         {
-            left = Compress(default, directive, out _, out var produced);
-            await _stream.WriteAsync(_buffer.AsMemory(0, produced), cancellationToken).ConfigureAwait(false);
+            nuint left;
+            do
+            {
+                left = Compress(default, directive, out _, out var produced);
+                await SendAsync(produced, cancellationToken).ConfigureAwait(false);
+            }
+            while (left != 0);
         }
-        while (left != 0);
+        catch (Exception error)
+        {
+            _failure = error;
+            throw;
+        }
     }
 }

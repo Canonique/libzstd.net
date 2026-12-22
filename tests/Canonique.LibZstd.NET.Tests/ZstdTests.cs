@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 Progmasoft <support@progmasoft.com>
+// SPDX-FileCopyrightText: 2026 Canonique <contact@canonique.co>
 // SPDX-License-Identifier: BSD-3-Clause
 
 using System;
@@ -28,7 +29,7 @@ public sealed class ZstdTests
     {
         var frame = Zstd.Compress(Text);
         Assert.True(frame.Length < Text.Length / 10);
-        Assert.Equal(Text.Length, Zstd.GetDecompressedLength(frame));
+        Assert.Equal(Text.Length, Zstd.GetFrameContentLength(frame));
         Assert.Equal(Text, Zstd.Decompress(frame));
     }
 
@@ -114,7 +115,7 @@ public sealed class ZstdTests
             stream.Write(Text);
         }
 
-        Assert.Equal(-1, Zstd.GetDecompressedLength(buffer.ToArray()));
+        Assert.Equal(-1, Zstd.GetFrameContentLength(buffer.ToArray()));
         var two = buffer.ToArray().Concat(Zstd.Compress(Text)).ToArray();
         Assert.Equal(Text.Concat(Text).ToArray(), Zstd.Decompress(two));
     }
@@ -201,7 +202,7 @@ public sealed class ZstdTests
         }
 
         buffer.Position = 0;
-        using var reader = new ZstdStream(buffer, dictionary);
+        using var reader = new ZstdStream(buffer, new ZstdDecompressionOptions { Dictionary = dictionary });
         var back = new MemoryStream();
         reader.CopyTo(back);
         Assert.Equal(one, back.ToArray());
