@@ -24,7 +24,7 @@ jobs:
           - { rid: linux-musl-x64, runner: ubuntu-24.04, alpine: true }
           - { rid: linux-musl-arm64, runner: ubuntu-24.04-arm, alpine: true }
           - { rid: osx-x64, runner: macos-26-intel }
-          - { rid: osx-arm64, runner: macos-26 }
+          - { rid: osx-arm64, runner: macos-15 }
           - { rid: win-x64, runner: windows-2025, msvc: x64 }
           - { rid: win-arm64, runner: windows-11-arm, msvc: arm64 }
     steps:
