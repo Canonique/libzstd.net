@@ -20,7 +20,8 @@ by the [Progmasoft Patent Grant 1.1](https://github.com/Canonique/libzstd.net/bl
 
 `Canonique.LibZstd.NET` and `Canonique.InvokeLibZstd.NET` continue `Progmasoft.LibZstd.NET` and
 `Progmasoft.InvokeLibZstd.NET`. To move, change the package ID and the namespace (`Progmasoft.LibZstd` to
-`Canonique.LibZstd`, `Progmasoft.InvokeLibZstd` to `Canonique.InvokeLibZstd`). The old packages get critical security
+`Canonique.LibZstd`, `Progmasoft.InvokeLibZstd` to `Canonique.InvokeLibZstd`) and
+build again: what was compiled against the old packages does not find the new types. The old packages get critical security
 updates only.
 
 In the Invoke package nothing else changes. The other package's API changed in these places since the previews of

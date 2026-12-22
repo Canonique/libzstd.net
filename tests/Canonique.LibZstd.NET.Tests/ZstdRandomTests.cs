@@ -17,7 +17,8 @@ public sealed class ZstdRandomTests
     private static byte[] Data(Random random, int length)
     {
         var data = new byte[length];
-        for (var at = 0; at < length;)
+        var at = 0;
+        while (at < length)
         {
             var run = Math.Min(length - at, 1 + random.Next(random.Next(2) == 0 ? 100 : 5000));
             switch (random.Next(3))
@@ -101,7 +102,8 @@ public sealed class ZstdRandomTests
             using var compressed = new MemoryStream();
             await using (var writer = new ZstdStream(compressed, options, leaveOpen: true))
             {
-                for (var at = 0; at < data.Length;)
+                var at = 0;
+                while (at < data.Length)
                 {
                     var take = Math.Min(data.Length - at, random.Next(5) == 0 ? random.Next(200_000) : random.Next(70));
                     if (asynchronous)
