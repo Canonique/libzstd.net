@@ -1,19 +1,21 @@
 // SPDX-FileCopyrightText: 2026 Progmasoft <support@progmasoft.com>
+// SPDX-FileCopyrightText: 2026 Canonique <contact@canonique.co>
 // SPDX-License-Identifier: BSD-3-Clause
 
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
-using Progmasoft.InvokeLibZstd;
-using Lib = Progmasoft.InvokeLibZstd.LibZstd;
+using System.Threading;
+using Canonique.InvokeLibZstd;
+using Lib = Canonique.InvokeLibZstd.LibZstd;
 
-namespace Progmasoft.LibZstd;
+namespace Canonique.LibZstd;
 
 /// <summary>
 /// A zstd dictionary, digested once for compression at one level and for decompression, so many small inputs that
 /// look alike compress far better. Dispose it after every compressor, decompressor and stream that uses it; they keep
-/// it alive while they do.
+/// it alive while they do. One dictionary may serve compressors, decompressors and streams on several threads at once.
 /// </summary>
 [SuppressMessage("Naming", "CA1711:Identifiers should not have incorrect suffix", Justification = "Standard Zstandard compression dictionary terminology.")]
 public sealed unsafe class ZstdDictionary : IDisposable
@@ -21,6 +23,7 @@ public sealed unsafe class ZstdDictionary : IDisposable
     /// <summary>The size <c>Train</c> makes by default: 110 KiB, as zstd's tool does.</summary>
     public const int DefaultMaxSize = 112640;
 
+    private readonly Lock _gate = new();
     private readonly byte[] _data;
     private CompressionDictionaryHandle? _compression;
     private DecompressionDictionaryHandle? _decompression;
@@ -29,9 +32,15 @@ public sealed unsafe class ZstdDictionary : IDisposable
     /// <summary>Loads a dictionary, copied: a trained one, or raw content to refer back to.</summary>
     /// <param name="data">The dictionary.</param>
     /// <param name="level">The compression level it is digested for.</param>
+    /// <exception cref="ArgumentException">The dictionary is empty.</exception>
     public ZstdDictionary(ReadOnlySpan<byte> data, int level = Zstd.DefaultLevel)
     {
         Zstd.CheckLevel(level, nameof(level));
+        if (data.IsEmpty)
+        {
+            throw new ArgumentException("The dictionary is empty.", nameof(data));
+        }
+
         _data = data.ToArray();
         Level = level;
         fixed (byte* bytes = _data)
@@ -43,6 +52,7 @@ public sealed unsafe class ZstdDictionary : IDisposable
     /// <summary>Loads a dictionary, copied: a trained one, or raw content to refer back to.</summary>
     /// <param name="data">The dictionary.</param>
     /// <param name="level">The compression level it is digested for.</param>
+    /// <exception cref="ArgumentException">The dictionary is empty.</exception>
     public ZstdDictionary(byte[] data, int level = Zstd.DefaultLevel)
         : this(new ReadOnlySpan<byte>(data ?? throw new ArgumentNullException(nameof(data))), level)
     {
@@ -57,12 +67,16 @@ public sealed unsafe class ZstdDictionary : IDisposable
     /// <summary>The dictionary's bytes.</summary>
     public ReadOnlyMemory<byte> Data => _data;
 
+    // The digested forms are made on first use, which threads that share a dictionary may reach at once.
     internal CompressionDictionaryHandle CompressionHandle
     {
         get
         {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            return _compression ??= new CompressionDictionaryHandle(_data, Level);
+            lock (_gate)
+            {
+                ObjectDisposedException.ThrowIf(_disposed, this);
+                return _compression ??= new CompressionDictionaryHandle(_data, Level);
+            }
         }
     }
 
@@ -70,8 +84,11 @@ public sealed unsafe class ZstdDictionary : IDisposable
     {
         get
         {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            return _decompression ??= new DecompressionDictionaryHandle(_data);
+            lock (_gate)
+            {
+                ObjectDisposedException.ThrowIf(_disposed, this);
+                return _decompression ??= new DecompressionDictionaryHandle(_data);
+            }
         }
     }
 
@@ -95,6 +112,7 @@ public sealed unsafe class ZstdDictionary : IDisposable
     {
         ArgumentNullException.ThrowIfNull(samples);
         ArgumentOutOfRangeException.ThrowIfLessThan(maxSize, 256);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(maxSize, Array.MaxLength);
         Zstd.CheckLevel(level, nameof(level));
         var list = samples.ToList();
         if (list.Count == 0)
@@ -102,7 +120,13 @@ public sealed unsafe class ZstdDictionary : IDisposable
             throw new ArgumentException("There are no samples.", nameof(samples));
         }
 
-        var joined = new byte[list.Sum(sample => (long)sample.Length)];
+        var total = list.Sum(sample => (long)sample.Length);
+        if (total > Array.MaxLength)
+        {
+            throw new ArgumentException("The samples are too long together.", nameof(samples));
+        }
+
+        var joined = new byte[total];
         var sizes = new nuint[list.Count];
         var at = 0;
         for (var i = 0; i < list.Count; i++)
@@ -133,8 +157,11 @@ public sealed unsafe class ZstdDictionary : IDisposable
     /// <summary>Frees the digested dictionaries, once nothing uses them.</summary>
     public void Dispose()
     {
-        _disposed = true;
-        _compression?.Dispose();
-        _decompression?.Dispose();
+        lock (_gate)
+        {
+            _disposed = true;
+            _compression?.Dispose();
+            _decompression?.Dispose();
+        }
     }
 }

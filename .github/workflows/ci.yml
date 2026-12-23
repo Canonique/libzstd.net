@@ -28,7 +28,7 @@ jobs:
       matrix:
         include:
           - { os: linux, runner: ubuntu-24.04, rid: linux-x64 }
-          - { os: macos, runner: macos-26, rid: osx-arm64 }
+          - { os: macos, runner: macos-15, rid: osx-arm64 }
           - { os: windows, runner: windows-2025, rid: win-x64 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

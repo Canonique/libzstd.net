@@ -6,13 +6,13 @@ using System.Runtime.InteropServices;
 
 [assembly: DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory | DllImportSearchPath.SafeDirectories)]
 
-namespace Progmasoft.InvokeLibZstd;
+namespace Canonique.InvokeLibZstd;
 
 /// <summary>
 /// The stable API of libzstd, one to one: every function of <c>zstd.h</c>, <c>zdict.h</c> and <c>zstd_errors.h</c> that
 /// does not need <c>ZSTD_STATIC_LINKING_ONLY</c>, with libzstd's own names and C's types. Sizes are <see cref="nuint"/>
 /// (<c>size_t</c>), and a function that returns one returns an error code when <see cref="ZSTD_isError"/> says so. The
-/// caller creates and frees every context. <c>Progmasoft.LibZstd.NET</c> is the API to use; this one is for what it
+/// caller creates and frees every context. <c>Canonique.LibZstd.NET</c> is the API to use; this one is for what it
 /// does not cover.
 /// </summary>
 public static unsafe class LibZstd

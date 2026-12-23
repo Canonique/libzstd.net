@@ -2,10 +2,10 @@
 <!-- SPDX-License-Identifier: BSD-3-Clause -->
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <RootNamespace>Progmasoft.InvokeLibZstd</RootNamespace>
+    <RootNamespace>Canonique.InvokeLibZstd</RootNamespace>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <IsPackable>true</IsPackable>
-    <Description>libzstd's stable API (zstd.h, zdict.h, zstd_errors.h) one to one, as P/Invoke declarations, with libzstd for every platform. For what Progmasoft.LibZstd.NET does not cover: pointers, C's names, error codes, memory freed by the caller. Not for Visual Basic, which has no pointers: use Progmasoft.LibZstd.NET.</Description>
+    <Description>libzstd's stable API (zstd.h, zdict.h, zstd_errors.h) one to one, as P/Invoke declarations, with libzstd for every platform. For what Canonique.LibZstd.NET does not cover: pointers, C's names, error codes, memory freed by the caller. Not for Visual Basic, which has no pointers: use Canonique.LibZstd.NET.</Description>
     <!-- C's names, on purpose. -->
     <NoWarn>$(NoWarn);CA1707;CA1720;CA1815;CA1051;IDE1006</NoWarn>
   </PropertyGroup>

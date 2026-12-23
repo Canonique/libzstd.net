@@ -1,14 +1,15 @@
 // SPDX-FileCopyrightText: 2026 Progmasoft <support@progmasoft.com>
+// SPDX-FileCopyrightText: 2026 Canonique <contact@canonique.co>
 // SPDX-License-Identifier: BSD-3-Clause
 
 // F# is a Tier 2 language of the safe package: it is used here as a consumer would.
-module Progmasoft.LibZstd.FSharp.Tests.ConsumerTests
+module Canonique.LibZstd.FSharp.Tests.ConsumerTests
 
 open System
 open System.IO
 open System.IO.Compression
 open System.Text
-open Progmasoft.LibZstd
+open Canonique.LibZstd
 open Xunit
 
 let private text = Encoding.UTF8.GetBytes(String.replicate 500 "F# and zstd. ")
@@ -42,3 +43,19 @@ let ``a stream works`` () =
 let ``an error is an exception`` () =
     let thrown = Assert.Throws<ZstdException>(fun () -> Zstd.Decompress(Encoding.UTF8.GetBytes "not zstd") |> ignore)
     Assert.Equal(ZstdErrorCode.PrefixUnknown, thrown.ErrorCode)
+
+[<Fact>]
+let ``arrays, spans and options work`` () =
+    let frame = Array.zeroCreate<byte> (Zstd.GetMaxCompressedLength text.Length)
+    let written = Zstd.Compress(text, frame, 5)
+    let back = Array.zeroCreate<byte> text.Length
+    Assert.Equal(text.Length, Zstd.Decompress(ReadOnlySpan<byte>(frame, 0, written), Span<byte> back))
+    Assert.Equal<byte[]>(text, back)
+
+    use dictionary = new ZstdDictionary(text)
+    use compressor = new ZstdCompressor(ZstdCompressionOptions(Dictionary = dictionary))
+    use stream =
+        new ZstdStream(new MemoryStream(compressor.Compress(text)), ZstdDecompressionOptions(Dictionary = dictionary))
+    use copy = new MemoryStream()
+    stream.CopyTo(copy)
+    Assert.Equal<byte[]>(text, copy.ToArray())

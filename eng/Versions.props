@@ -1,13 +1,14 @@
 <!-- SPDX-FileCopyrightText: 2026 Progmasoft <support@progmasoft.com> -->
+<!-- SPDX-FileCopyrightText: 2026 Canonique <contact@canonique.co> -->
 <!-- SPDX-License-Identifier: BSD-3-Clause -->
 <Project>
   <PropertyGroup>
     <!--
-      Both packages have one version: libzstd's, then this repository's release count (1.6.0.2). Arcade takes the
+      Both packages have one version: libzstd's, then this repository's release count (1.6.0.3). Arcade takes the
       three-part prefix; Directory.Build.targets adds the release count.
     -->
     <LibZstdVersion>1.6.0</LibZstdVersion>
-    <LibZstdBindingRevision>2</LibZstdBindingRevision>
+    <LibZstdBindingRevision>3</LibZstdBindingRevision>
     <VersionPrefix>$(LibZstdVersion)</VersionPrefix>
     <PreReleaseVersionLabel>preview</PreReleaseVersionLabel>
     <PreReleaseVersionIteration>1</PreReleaseVersionIteration>

@@ -6,6 +6,6 @@
     <NoWarn>$(NoWarn);CA1707</NoWarn>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../src/Progmasoft.InvokeLibZstd.NET/Progmasoft.InvokeLibZstd.NET.csproj" />
+    <ProjectReference Include="../../src/Canonique.InvokeLibZstd.NET/Canonique.InvokeLibZstd.NET.csproj" />
   </ItemGroup>
 </Project>

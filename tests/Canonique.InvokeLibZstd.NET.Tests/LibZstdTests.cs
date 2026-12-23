@@ -8,10 +8,10 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
-using Progmasoft.InvokeLibZstd;
+using Canonique.InvokeLibZstd;
 using Xunit;
 
-namespace Progmasoft.InvokeLibZstd.Tests;
+namespace Canonique.InvokeLibZstd.Tests;
 
 public sealed unsafe class LibZstdTests
 {

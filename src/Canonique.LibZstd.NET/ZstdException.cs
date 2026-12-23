@@ -4,7 +4,7 @@
 using System;
 using System.IO;
 
-namespace Progmasoft.LibZstd;
+namespace Canonique.LibZstd;
 
 /// <summary>An error libzstd reported, or input that is not whole zstd data.</summary>
 public class ZstdException : IOException

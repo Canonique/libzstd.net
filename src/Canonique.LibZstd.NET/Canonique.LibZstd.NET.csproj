@@ -2,10 +2,10 @@
 <!-- SPDX-License-Identifier: BSD-3-Clause -->
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <RootNamespace>Progmasoft.LibZstd</RootNamespace>
+    <RootNamespace>Canonique.LibZstd</RootNamespace>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <IsPackable>true</IsPackable>
-    <Description>Zstandard for .NET: one-shot compression and decompression, streams, reusable compressors and decompressors, trained dictionaries, and errors as exceptions. No pointers, no unsafe code. libzstd comes with Progmasoft.InvokeLibZstd.NET.</Description>
+    <Description>Zstandard for .NET: one-shot compression and decompression, streams, reusable compressors and decompressors, trained dictionaries, and errors as exceptions. No pointers, no unsafe code. libzstd comes with Canonique.InvokeLibZstd.NET.</Description>
   </PropertyGroup>
 
   <ItemGroup>
@@ -13,11 +13,11 @@
       <_Parameter1>true</_Parameter1>
       <_Parameter1_IsLiteral>true</_Parameter1_IsLiteral>
     </AssemblyAttribute>
-    <InternalsVisibleTo Include="Progmasoft.LibZstd.NET.Tests" />
+    <InternalsVisibleTo Include="Canonique.LibZstd.NET.Tests" />
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../Progmasoft.InvokeLibZstd.NET/Progmasoft.InvokeLibZstd.NET.csproj" />
+    <ProjectReference Include="../Canonique.InvokeLibZstd.NET/Canonique.InvokeLibZstd.NET.csproj" />
     <None Include="$(RepoRoot)README.md" Pack="true" PackagePath="/" Visible="false" />
   </ItemGroup>
 </Project>
