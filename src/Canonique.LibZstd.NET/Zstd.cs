@@ -131,9 +131,9 @@ public static unsafe class Zstd
     }
 
     /// <summary>
-    /// The content length the header of the first frame says, or -1 when it does not say, as frames a stream writes do
-    /// not. It is the first frame's alone, not that of every frame <paramref name="source"/> holds; a skippable frame has
-    /// no content. The number is what the input claims, not a checked fact.
+    /// The content length the header of the first frame says, or -1 when it does not say, as frames of a stream do not
+    /// unless it was told the length. It is the first frame's alone, not that of every frame <paramref name="source"/>
+    /// holds; a skippable frame has no content. The number is what the input claims, not a checked fact.
     /// </summary>
     /// <param name="source">A frame, or at least its header.</param>
     /// <returns>The content length, or -1.</returns>

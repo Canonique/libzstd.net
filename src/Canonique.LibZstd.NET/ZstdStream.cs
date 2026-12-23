@@ -19,7 +19,9 @@ namespace Canonique.LibZstd;
 /// </summary>
 /// <remarks>
 /// <para>A compressing stream told the length of its content writes it into the frame header; then disposing it after
-/// fewer bytes is a <see cref="ZstdException"/>, and so is writing more.</para>
+/// fewer bytes is a <see cref="ZstdException"/>, and so is writing more. When something else ends the writing early
+/// inside a <c>using</c> block, such as a source that fails or is canceled, that exception of the disposal takes the place
+/// of the first one: catch the first inside the block, or do not tell the length, if the caller has to see it.</para>
 /// <para>A compressing stream ends its frame when disposed. Once a write or a flush fails or is canceled, part of the
 /// compressed data may be lost, so every later write and flush is an <see cref="IOException"/> and the frame is never
 /// ended: a reader sees cut input, not data with a gap.</para>
