@@ -1,9 +1,10 @@
 # SPDX-FileCopyrightText: 2026 Progmasoft <support@progmasoft.com>
+# SPDX-FileCopyrightText: 2026 Canonique <contact@canonique.co>
 # SPDX-License-Identifier: BSD-3-Clause
 name: Pack
 description: >-
   Gathers every RID's libzstd from the libzstd-<rid> artifacts into native/build, checks none is missing, and packs
-  both packages into artifacts/packages/Release/Shipping.
+  the three packages into artifacts/packages/Release/Shipping, then builds projects on the packed SDK.
 inputs:
   official-build-id:
     description: As for the build action.
@@ -41,3 +42,6 @@ runs:
         ./build.sh "$@"
         count=$(unzip -l artifacts/packages/Release/Shipping/Canonique.InvokeLibZstd.NET.*.nupkg | grep -c 'runtimes/.*/native/libzstd')
         [ "$count" -eq 9 ] || { echo "the Invoke package carries $count libzstd builds, not 9" >&2; exit 1; }
+    - name: Projects on the packed SDK
+      shell: sh -e {0}
+      run: tests/Canonique.LibZstd.NET.Sdk.Tests/run.sh artifacts/packages/Release/Shipping

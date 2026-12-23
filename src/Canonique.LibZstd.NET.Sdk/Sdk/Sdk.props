@@ -1,0 +1,25 @@
+<!-- SPDX-FileCopyrightText: 2026 Canonique <contact@canonique.co> -->
+<!-- SPDX-License-Identifier: BSD-3-Clause -->
+<Project>
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+
+  <PropertyGroup>
+    <UsingCanoniqueLibZstdNETSdk>true</UsingCanoniqueLibZstdNETSdk>
+    <!-- "*" is NuGet's newest stable version. A project sets its own to stay on one. -->
+    <CanoniqueLibZstdVersion Condition="'$(CanoniqueLibZstdVersion)' == ''">*</CanoniqueLibZstdVersion>
+  </PropertyGroup>
+
+  <!-- MSBuild reads items after every property, so what the project file sets counts in the conditions here. -->
+  <ItemGroup>
+    <PackageReference Include="Canonique.LibZstd.NET" Version="$(CanoniqueLibZstdVersion)" IsImplicitlyDefined="true" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(Language)' == 'C#' and ('$(ImplicitUsings)' == 'enable' or '$(ImplicitUsings)' == 'true')">
+    <Using Include="Canonique.LibZstd" />
+  </ItemGroup>
+
+  <!-- Visual Basic's counterpart, which has a switch of its own. F# has neither. -->
+  <ItemGroup Condition="'$(Language)' == 'VB' and '$(DisableImplicitNamespaceImports)' != 'true'">
+    <Import Include="Canonique.LibZstd" />
+  </ItemGroup>
+</Project>

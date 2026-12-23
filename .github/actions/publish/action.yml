@@ -1,8 +1,9 @@
 # SPDX-FileCopyrightText: 2026 Progmasoft <support@progmasoft.com>
+# SPDX-FileCopyrightText: 2026 Canonique <contact@canonique.co>
 # SPDX-License-Identifier: BSD-3-Clause
 name: Publish
 description: >-
-  Pushes to NuGet.org both packages of the version the release tag names, with the API key of the release
+  Pushes to NuGet.org the three packages of the version the release tag names, with the API key of the release
   environment; no trusted publishing, by decision. A tag v<version> publishes <version>; a preview tag
   v<version>-preview.N publishes <version>-preview.N.final.
 inputs:
@@ -26,9 +27,9 @@ runs:
         found=0
         for package in artifacts/packages/Release/Shipping/*.nupkg; do
           case "${package##*/}" in
-            Canonique.LibZstd.NET."$wanted".nupkg|Canonique.InvokeLibZstd.NET."$wanted".nupkg)
+            Canonique.LibZstd.NET."$wanted".nupkg|Canonique.InvokeLibZstd.NET."$wanted".nupkg|Canonique.LibZstd.NET.Sdk."$wanted".nupkg)
               dotnet nuget push "$package" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
               found=$((found + 1)) ;;
           esac
         done
-        [ "$found" -eq 2 ] || { echo "$found packages are versioned $wanted, not 2" >&2; exit 1; }
+        [ "$found" -eq 3 ] || { echo "$found packages are versioned $wanted, not 3" >&2; exit 1; }

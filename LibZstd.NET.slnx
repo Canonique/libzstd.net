@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/Canonique.InvokeLibZstd.NET/Canonique.InvokeLibZstd.NET.csproj" />
     <Project Path="src/Canonique.LibZstd.NET/Canonique.LibZstd.NET.csproj" />
+    <Project Path="src/Canonique.LibZstd.NET.Sdk/Canonique.LibZstd.NET.Sdk.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Canonique.InvokeLibZstd.NET.Tests/Canonique.InvokeLibZstd.NET.Tests.csproj" />
