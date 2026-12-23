@@ -5,6 +5,8 @@
     <RootNamespace>Canonique.LibZstd</RootNamespace>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <IsPackable>true</IsPackable>
+    <EnablePackageValidation>true</EnablePackageValidation>
+    <PackageValidationBaselineVersion>$(LibZstdStableVersion)</PackageValidationBaselineVersion>
     <Description>Zstandard for .NET: one-shot compression and decompression, streams, reusable compressors and decompressors, trained dictionaries, and errors as exceptions. No pointers, no unsafe code. libzstd comes with Canonique.InvokeLibZstd.NET.</Description>
   </PropertyGroup>
 
