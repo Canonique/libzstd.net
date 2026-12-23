@@ -59,3 +59,32 @@ let ``arrays, spans and options work`` () =
     use copy = new MemoryStream()
     stream.CopyTo(copy)
     Assert.Equal<byte[]>(text, copy.ToArray())
+
+[<Fact>]
+let ``match search options, prefixes and a known length work`` () =
+    use compressor =
+        new ZstdCompressor(ZstdCompressionOptions(Strategy = ZstdStrategy.Lazy2, HashLog = 18, WriteContentSize = false))
+    use decompressor = new ZstdDecompressor()
+    let newer = Array.append text (Encoding.UTF8.GetBytes "and more")
+    let frame = compressor.CompressWithPrefix(newer, text)
+    Assert.True(frame.Length < 100)
+    Assert.Equal<byte[]>(newer, decompressor.DecompressWithPrefix(frame, text))
+    Assert.Equal(-1L, Zstd.GetFrameContentLength frame)
+    Assert.Equal(frame.Length, Zstd.GetFrameCompressedLength(ReadOnlySpan<byte> frame))
+
+    let buffer = new MemoryStream()
+    do
+        use stream = new ZstdStream(buffer, ZstdCompressionOptions(), int64 text.Length, leaveOpen = true)
+        stream.Write(text, 0, text.Length)
+    Assert.Equal(int64 text.Length, Zstd.GetFrameContentLength(buffer.ToArray()))
+
+[<Fact>]
+let ``a dictionary of content and memory use work`` () =
+    let samples = [| for i in 0 .. 199 -> Encoding.UTF8.GetBytes $"{{\"id\":{i},\"name\":\"item {i}\",\"ok\":true}}" |]
+    use dictionary = ZstdDictionary.FromContent(text, samples, id = 4242L)
+    Assert.Equal(4242L, dictionary.Id)
+    Assert.True(dictionary.HeaderLength > 0)
+    use compressor = new ZstdCompressor(ZstdCompressionOptions(Dictionary = dictionary))
+    Assert.Equal(4242L, Zstd.GetFrameDictionaryId(compressor.Compress text))
+    Assert.True(compressor.GetMemoryUsage() > 0L)
+    Assert.True(dictionary.GetMemoryUsage() > 0L)

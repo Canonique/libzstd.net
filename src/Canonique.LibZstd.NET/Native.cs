@@ -144,9 +144,35 @@ internal sealed unsafe class CompressionHandle : ContextHandle
     /// <summary>Compresses with <paramref name="dictionary"/> from now on.</summary>
     public void Use(ZstdDictionary dictionary)
     {
+        if (dictionary.NeedsOwnCopy)
+        {
+            Load(dictionary);
+            return;
+        }
+
         var digested = dictionary.CompressionHandle;
         Keep(digested);
         Native.Check(Lib.ZSTD_CCtx_refCDict(Pointer, digested.Pointer));
+    }
+
+    /// <summary>
+    /// Compresses with a copy of <paramref name="dictionary"/> from now on, digested with this context's own parameters,
+    /// at the dictionary's level.
+    /// </summary>
+    public void Load(ZstdDictionary dictionary)
+    {
+        dictionary.ThrowIfDisposed();
+        fixed (byte* data = dictionary.Data.Span)
+        {
+            Native.Check(Lib.ZSTD_CCtx_loadDictionary_advanced(Pointer, data, (nuint)dictionary.Data.Length,
+                ZSTD_dictLoadMethod_e.ZSTD_dlm_byCopy, (ZSTD_dictContentType_e)dictionary.ContentType));
+        }
+
+        Native.Check(Lib.ZSTD_CCtx_setParameter(Pointer, ZSTD_cParameter.ZSTD_c_compressionLevel, dictionary.Level));
+
+        // libzstd digests at the first frame: an empty one now, so a corrupted dictionary fails here as a shared one does.
+        var frame = stackalloc byte[64];
+        Native.Check(Lib.ZSTD_compress2(Pointer, frame, 64, null, 0));
     }
 
     protected override void FreeContext() => Lib.ZSTD_freeCCtx(Pointer);
@@ -169,6 +195,18 @@ internal sealed unsafe class DecompressionHandle : ContextHandle
     /// <summary>Decompresses with <paramref name="dictionary"/> from now on.</summary>
     public void Use(ZstdDictionary dictionary)
     {
+        if (dictionary.NeedsOwnCopy)
+        {
+            dictionary.ThrowIfDisposed();
+            fixed (byte* data = dictionary.Data.Span)
+            {
+                Native.Check(Lib.ZSTD_DCtx_loadDictionary_advanced(Pointer, data, (nuint)dictionary.Data.Length,
+                    ZSTD_dictLoadMethod_e.ZSTD_dlm_byCopy, (ZSTD_dictContentType_e)dictionary.ContentType));
+            }
+
+            return;
+        }
+
         var digested = dictionary.DecompressionHandle;
         Keep(digested);
         Native.Check(Lib.ZSTD_DCtx_refDDict(Pointer, digested.Pointer));

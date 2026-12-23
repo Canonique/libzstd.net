@@ -9,8 +9,29 @@
 | Package | What it is |
 | --- | --- |
 | `Canonique.LibZstd.NET` | The API to use: streams, compressors and decompressors, dictionaries, errors as exceptions. No pointers, no `unsafe`. |
-| `Canonique.InvokeLibZstd.NET` | `zstd.h`, `zdict.h` and `zstd_errors.h` one to one, as P/Invoke declarations, with libzstd itself for every platform. For what the first package does not cover. |
+| `Canonique.InvokeLibZstd.NET` | All of `zstd.h`, `zdict.h` and `zstd_errors.h` one to one, as P/Invoke declarations, with libzstd itself for every platform. For what the first package does not cover. |
 | `Canonique.LibZstd.NET.Sdk` | A project SDK: `Microsoft.NET.Sdk` with `Canonique.LibZstd.NET` already in it. |
+
+## What is reachable where
+
+`Canonique.LibZstd.NET` covers libzstd's stable functionality: compression and decompression in one call or as a stream,
+every stable parameter, a known content length, reference prefixes, dictionaries (loading, training, and making one of
+your own content), what a frame header says, and memory use. The stable functions it does not call are deprecated or
+another way to do the same, such as the older streaming functions.
+
+`Canonique.InvokeLibZstd.NET`, which the first package depends on, declares every function of the three headers under
+libzstd's own names, the experimental ones (`ZSTD_STATIC_LINKING_ONLY`, `ZDICT_STATIC_LINKING_ONLY`) included. libzstd
+may change those in any version, so they are marked with the diagnostic `CLZ0001`, and C# does not compile a use of them
+until you opt in, in the project:
+
+```xml
+<PropertyGroup>
+  <NoWarn>$(NoWarn);CLZ0001</NoWarn>
+</PropertyGroup>
+```
+
+or in the code, with `#pragma warning disable CLZ0001`. Visual Basic only warns with `CLZ0001`, and F# warns with its own
+`FS0057`. For a member that the header deprecates, C# shows the `[Obsolete]` warning instead of `CLZ0001`.
 
 ## The project SDK
 
