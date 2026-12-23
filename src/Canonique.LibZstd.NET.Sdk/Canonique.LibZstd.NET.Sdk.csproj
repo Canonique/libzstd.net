@@ -1,0 +1,22 @@
+<!-- SPDX-FileCopyrightText: 2026 Canonique <contact@canonique.co> -->
+<!-- SPDX-License-Identifier: BSD-3-Clause -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackageType>MSBuildSdk</PackageType>
+    <Description>An MSBuild project SDK for projects that use Zstandard: Microsoft.NET.Sdk, with a reference to the newest stable Canonique.LibZstd.NET and its namespace among the implicit usings.</Description>
+    <!-- The package is the two files under Sdk/: there is no assembly, and so no symbols and no dependencies. -->
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <IncludeSymbols>false</IncludeSymbols>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <!-- NU5128: a target framework without a lib folder, which a project SDK has no use for. -->
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="Sdk/Sdk.props;Sdk/Sdk.targets" Pack="true" PackagePath="Sdk/" />
+    <None Include="$(RepoRoot)README.md" Pack="true" PackagePath="/" Visible="false" />
+  </ItemGroup>
+</Project>

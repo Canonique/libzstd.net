@@ -1,8 +1,9 @@
 # SPDX-FileCopyrightText: 2026 Progmasoft <support@progmasoft.com>
+# SPDX-FileCopyrightText: 2026 Canonique <contact@canonique.co>
 # SPDX-License-Identifier: BSD-3-Clause
 name: Release
 
-# A tag v<version> releases both packages, which share that version: v1.6.0.3; v<version>-preview.N releases
+# A tag v<version> releases the three packages, which share that version: v1.6.0.3; v<version>-preview.N releases
 # <version>-preview.N.final.
 
 on:
