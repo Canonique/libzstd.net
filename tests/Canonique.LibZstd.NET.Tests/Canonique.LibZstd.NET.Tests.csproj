@@ -1,6 +1,12 @@
 <!-- SPDX-FileCopyrightText: 2026 Progmasoft <support@progmasoft.com> -->
+<!-- SPDX-FileCopyrightText: 2026 Canonique <contact@canonique.co> -->
 <!-- SPDX-License-Identifier: BSD-3-Clause -->
 <Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- The options are read back from libzstd with ZSTD_CCtx_getParameter, which is experimental. -->
+    <NoWarn>$(NoWarn);CLZ0001</NoWarn>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Canonique.LibZstd.NET/Canonique.LibZstd.NET.csproj" />
   </ItemGroup>

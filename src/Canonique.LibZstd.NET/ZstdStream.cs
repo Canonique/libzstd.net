@@ -18,6 +18,8 @@ namespace Canonique.LibZstd;
 /// <see cref="BrotliStream"/> and <see cref="GZipStream"/> do.
 /// </summary>
 /// <remarks>
+/// <para>A compressing stream told the length of its content writes it into the frame header; then disposing it after
+/// fewer bytes is a <see cref="ZstdException"/>, and so is writing more.</para>
 /// <para>A compressing stream ends its frame when disposed. Once a write or a flush fails or is canceled, part of the
 /// compressed data may be lost, so every later write and flush is an <see cref="IOException"/> and the frame is never
 /// ended: a reader sees cut input, not data with a gap.</para>
@@ -31,6 +33,8 @@ public sealed class ZstdStream : Stream
     private readonly bool _leaveOpen;
     private readonly CompressionHandle? _compression;
     private readonly DecompressionHandle? _decompression;
+    private readonly long? _contentLength;
+    private long _written;
     private byte[]? _buffer;
     private int _bufferStart;
     private int _bufferEnd;
@@ -75,6 +79,29 @@ public sealed class ZstdStream : Stream
         (_compression, _buffer) = OpenToCompress(stream, options);
     }
 
+    /// <summary>
+    /// Compresses into <paramref name="stream"/> a content of a known length, which the frame header then says, so a
+    /// reader knows it before decompressing and libzstd can fit its window and tables to it.
+    /// </summary>
+    /// <param name="stream">The stream to write the compressed data to.</param>
+    /// <param name="options">How to compress.</param>
+    /// <param name="contentLength">The number of bytes that will be written to this stream, neither more nor fewer.</param>
+    /// <param name="leaveOpen">Whether <paramref name="stream"/> stays open when this one is disposed.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="contentLength"/> is negative.</exception>
+    /// <exception cref="ObjectDisposedException">The dictionary is disposed.</exception>
+    /// <exception cref="ZstdException">The dictionary is corrupted, or the options cannot be used together.</exception>
+    public ZstdStream(Stream stream, ZstdCompressionOptions options, long contentLength, bool leaveOpen = false)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentOutOfRangeException.ThrowIfNegative(contentLength);
+        _stream = stream;
+        _leaveOpen = leaveOpen;
+        _contentLength = contentLength;
+        (_compression, _buffer) = OpenToCompress(stream, options);
+        Pledge(_compression, contentLength);
+    }
+
     /// <summary>Decompresses from <paramref name="stream"/> with options: a dictionary, or a window limit.</summary>
     /// <param name="stream">The stream to read the compressed data from.</param>
     /// <param name="options">How to decompress.</param>
@@ -115,6 +142,24 @@ public sealed class ZstdStream : Stream
 
     /// <inheritdoc/>
     public override void SetLength(long value) => throw new NotSupportedException();
+
+    /// <summary>The memory libzstd holds for this stream now, in bytes, without its buffer or a shared dictionary.</summary>
+    /// <returns>The bytes.</returns>
+    /// <exception cref="InvalidOperationException">A read, write or flush is running.</exception>
+    /// <exception cref="ObjectDisposedException">The stream is disposed.</exception>
+    public long GetMemoryUsage()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        TakeTurn();
+        try
+        {
+            return MemoryOfContext();
+        }
+        finally
+        {
+            Leave();
+        }
+    }
 
     /// <inheritdoc/>
     public override int Read(byte[] buffer, int offset, int count)
@@ -204,6 +249,7 @@ public sealed class ZstdStream : Stream
         Enter();
         try
         {
+            Count(buffer.Length);
             var consumed = 0;
             do
             {
@@ -241,6 +287,7 @@ public sealed class ZstdStream : Stream
         Enter();
         try
         {
+            Count(buffer.Length);
             var consumed = 0;
             do
             {
@@ -319,6 +366,7 @@ public sealed class ZstdStream : Stream
     }
 
     /// <inheritdoc/>
+    /// <exception cref="ZstdException">Fewer bytes were written than the stream was told, so its frame is not ended.</exception>
     protected override void Dispose(bool disposing)
     {
         if (_disposed)
@@ -335,6 +383,7 @@ public sealed class ZstdStream : Stream
         {
             if (disposing && idle && _compression is not null && _failure is null)
             {
+                CheckAllWritten();
                 Drain(ZSTD_EndDirective.ZSTD_e_end);
                 _stream.Flush();
             }
@@ -365,6 +414,7 @@ public sealed class ZstdStream : Stream
             {
                 if (idle && _compression is not null && _failure is null)
                 {
+                    CheckAllWritten();
                     await DrainAsync(ZSTD_EndDirective.ZSTD_e_end, CancellationToken.None).ConfigureAwait(false);
                     await _stream.FlushAsync().ConfigureAwait(false);
                 }
@@ -405,6 +455,43 @@ public sealed class ZstdStream : Stream
         return (context, ArrayPool<byte>.Shared.Rent((int)Lib.ZSTD_DStreamInSize()));
     }
 
+    private static unsafe void Pledge(CompressionHandle context, long contentLength)
+        => Native.Check(Lib.ZSTD_CCtx_setPledgedSrcSize(context.Pointer, (ulong)contentLength));
+
+    private unsafe long MemoryOfContext()
+    {
+        if (_compression is not null)
+        {
+            using var compressing = _compression.Enter(this);
+            return (long)Lib.ZSTD_sizeof_CCtx(_compression.Pointer);
+        }
+
+        using var decompressing = _decompression!.Enter(this);
+        return (long)Lib.ZSTD_sizeof_DCtx(_decompression.Pointer);
+    }
+
+    // libzstd checks the pledged length too, but says only that a size is wrong, and takes a frame with nothing written
+    // for one of no content.
+    private void Count(int length)
+    {
+        if (_contentLength is { } declared && length > declared - _written)
+        {
+            throw new ZstdException(ZstdErrorCode.SourceSizeWrong,
+                $"The stream was told {declared} bytes of content, and more were written; its frame is not ended.");
+        }
+
+        _written += length;
+    }
+
+    private void CheckAllWritten()
+    {
+        if (_contentLength is { } declared && _written != declared)
+        {
+            throw new ZstdException(ZstdErrorCode.SourceSizeWrong,
+                $"The stream was told {declared} bytes of content and {_written} were written; its frame is not ended.");
+        }
+    }
+
     private void Release(bool idle)
     {
         _compression?.Dispose();
@@ -417,13 +504,18 @@ public sealed class ZstdStream : Stream
     }
 
     // The buffer and the positions in it are one operation's at a time: two at once would read out of bounds.
-    private void Enter()
+    private void TakeTurn()
     {
         if (Interlocked.Exchange(ref _busy, 1) != 0)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             throw new InvalidOperationException("The stream is in use; it serves one read, write or flush at a time.");
         }
+    }
+
+    private void Enter()
+    {
+        TakeTurn();
 
         // Asked here and nowhere before: until now another operation could still have been the one that fails.
         try

@@ -7,13 +7,13 @@ root = true
 # Strict Microsoft.CodeAnalysis.NetAnalyzers + Meziantou.Analyzer baseline.
 # Suppressions below are strictly limited to verbatim C interop bindings.
 
-[src/Canonique.InvokeLibZstd.NET/LibZstd.cs]
+[src/Canonique.InvokeLibZstd.NET/{LibZstd,LibZstd.Experimental}.cs]
 # This package intentionally exposes the 1:1 public P/Invoke API of libzstd and loads its own NuGet-bundled native binary from AssemblyDirectory.
 dotnet_diagnostic.CA1401.severity = none
 dotnet_diagnostic.CA5393.severity = none
 
-[src/Canonique.InvokeLibZstd.NET/Types.cs]
-# Verbatim C structs and enums from zstd.h / zdict.h / zstd_errors.h live together in Types.cs.
+[src/Canonique.InvokeLibZstd.NET/{Types,Types.Experimental}.cs]
+# Verbatim C structs and enums from zstd.h / zdict.h / zstd_errors.h live together in Types.cs and Types.Experimental.cs.
 dotnet_diagnostic.MA0048.severity = none
 dotnet_diagnostic.CA1008.severity = none
 dotnet_diagnostic.CA1711.severity = none

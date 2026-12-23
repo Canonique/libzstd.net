@@ -161,6 +161,79 @@ public static unsafe class Zstd
         return GetFrameContentLength(source.AsSpan());
     }
 
+    /// <summary>
+    /// The number of bytes the first frame of <paramref name="source"/> takes, header, blocks and checksum: where the next
+    /// frame, if any, begins. It reads the block headers, so the frame has to be there whole.
+    /// </summary>
+    /// <param name="source">Data that starts with a whole frame.</param>
+    /// <returns>The frame's length.</returns>
+    /// <exception cref="ZstdException">The input does not start with a whole zstd frame.</exception>
+    public static int GetFrameCompressedLength(ReadOnlySpan<byte> source)
+    {
+        fixed (byte* src = source)
+        {
+            return (int)Native.Check(Lib.ZSTD_findFrameCompressedSize(src, (nuint)source.Length));
+        }
+    }
+
+    /// <inheritdoc cref="GetFrameCompressedLength(ReadOnlySpan{byte})"/>
+    public static int GetFrameCompressedLength(byte[] source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        return GetFrameCompressedLength(source.AsSpan());
+    }
+
+    /// <summary>
+    /// The ID of the dictionary the first frame of <paramref name="source"/> says it needs, as
+    /// <see cref="ZstdDictionary.Id"/> gives it; 0 when it says none: it needs no dictionary, or one of raw content, or
+    /// was compressed without <see cref="ZstdCompressionOptions.WriteDictionaryId"/>.
+    /// </summary>
+    /// <param name="source">A frame, or at least its header.</param>
+    /// <returns>The ID, or 0.</returns>
+    /// <exception cref="ZstdException">The input does not start with a whole zstd frame header.</exception>
+    public static long GetFrameDictionaryId(ReadOnlySpan<byte> source)
+    {
+        var header = ReadFrameHeader(source);
+
+        // A skippable frame needs none; libzstd puts its magic number's variant there.
+        return header.frameType == ZSTD_FrameType_e.ZSTD_skippableFrame ? 0 : header.dictID;
+    }
+
+    /// <inheritdoc cref="GetFrameDictionaryId(ReadOnlySpan{byte})"/>
+    public static long GetFrameDictionaryId(byte[] source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        return GetFrameDictionaryId(source.AsSpan());
+    }
+
+    /// <summary>
+    /// The window the first frame of <paramref name="source"/> asks for, in bytes: how much of its own output a
+    /// decompressing stream keeps, and what <see cref="ZstdDecompressionOptions.MaxWindowLog"/> has to allow. 0 for a
+    /// skippable frame. The number is what the input claims, not a checked fact.
+    /// </summary>
+    /// <param name="source">A frame, or at least its header.</param>
+    /// <returns>The window size.</returns>
+    /// <exception cref="ZstdException">The input does not start with a whole zstd frame header.</exception>
+    public static long GetFrameWindowSize(ReadOnlySpan<byte> source)
+    {
+        var header = ReadFrameHeader(source);
+        if (header.frameType == ZSTD_FrameType_e.ZSTD_skippableFrame)
+        {
+            return 0;
+        }
+
+        return header.windowSize <= long.MaxValue
+            ? (long)header.windowSize
+            : throw new ZstdException(ZstdErrorCode.FrameParameterWindowTooLarge, "The frame asks for a window too large.");
+    }
+
+    /// <inheritdoc cref="GetFrameWindowSize(ReadOnlySpan{byte})"/>
+    public static long GetFrameWindowSize(byte[] source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        return GetFrameWindowSize(source.AsSpan());
+    }
+
     internal static ZSTD_FrameHeader ReadFrameHeader(ReadOnlySpan<byte> source)
     {
         ZSTD_FrameHeader header;

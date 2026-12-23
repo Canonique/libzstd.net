@@ -86,4 +86,45 @@ Public Class ConsumerTests
             End Using
         End Using
     End Sub
+    <Fact>
+    Public Sub MatchSearchOptionsPrefixesAndAKnownLengthWork()
+        Dim options As New ZstdCompressionOptions With {.Strategy = ZstdStrategy.Lazy2, .SearchLog = 4, .WriteDictionaryId = False}
+        Using compressor As New ZstdCompressor(options), decompressor As New ZstdDecompressor()
+            Dim newer = Text.Concat(Encoding.UTF8.GetBytes("and more")).ToArray()
+            Dim frame = compressor.CompressWithPrefix(newer, Text)
+            Assert.True(frame.Length < 100)
+            Assert.Equal(newer, decompressor.DecompressWithPrefix(frame, Text))
+            Assert.Equal(newer, decompressor.DecompressWithPrefix(frame, Text, newer.Length))
+
+            Dim room(Zstd.GetMaxCompressedLength(newer.Length) - 1) As Byte
+            Dim length = compressor.CompressWithPrefix(newer, Text, room)
+            ReDim Preserve room(length - 1)
+            Dim back(newer.Length - 1) As Byte
+            Assert.Equal(newer.Length, decompressor.DecompressWithPrefix(room, Text, back))
+            Assert.Equal(newer, back)
+            Assert.Equal(length, Zstd.GetFrameCompressedLength(room))
+            Assert.Equal(0L, Zstd.GetFrameDictionaryId(room))
+            Assert.True(Zstd.GetFrameWindowSize(room) > 0)
+            Assert.True(compressor.GetMemoryUsage() > 0)
+            Assert.True(decompressor.GetMemoryUsage() > 0)
+        End Using
+
+        Dim buffer As New MemoryStream()
+        Using stream As New ZstdStream(buffer, New ZstdCompressionOptions(), Text.Length, leaveOpen:=True)
+            stream.Write(Text, 0, Text.Length)
+        End Using
+        Assert.Equal(CLng(Text.Length), Zstd.GetFrameContentLength(buffer.ToArray()))
+    End Sub
+
+    <Fact>
+    Public Sub ADictionaryOfContentWorks()
+        Dim samples = Enumerable.Range(0, 200).Select(Function(i) Encoding.UTF8.GetBytes($"{{""id"":{i},""name"":""item {i}"",""ok"":true}}")).ToArray()
+        Using dictionary = ZstdDictionary.FromContent(Text, samples, id:=4242),
+              compressor As New ZstdCompressor(New ZstdCompressionOptions With {.Dictionary = dictionary})
+            Assert.Equal(4242L, dictionary.Id)
+            Assert.True(dictionary.HeaderLength > 0)
+            Assert.Equal(4242L, Zstd.GetFrameDictionaryId(compressor.Compress(Text)))
+            Assert.True(dictionary.GetMemoryUsage() > 0)
+        End Using
+    End Sub
 End Class

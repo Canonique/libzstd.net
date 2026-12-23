@@ -21,6 +21,7 @@ public sealed unsafe class ZstdDecompressor : IDisposable
     private const int TrustedContentSize = 16 * 1024 * 1024;
 
     private readonly DecompressionHandle _handle;
+    private readonly bool _hasDictionary;
 
     /// <summary>Creates a decompressor.</summary>
     public ZstdDecompressor()
@@ -45,6 +46,7 @@ public sealed unsafe class ZstdDecompressor : IDisposable
     {
         ArgumentNullException.ThrowIfNull(options);
         _handle = Configure(options);
+        _hasDictionary = options.Dictionary is not null;
     }
 
     /// <summary>Decompresses every frame of <paramref name="source"/>.</summary>
@@ -56,6 +58,12 @@ public sealed unsafe class ZstdDecompressor : IDisposable
     {
         using var lease = _handle.Enter(this);
         ArgumentOutOfRangeException.ThrowIfNegative(maxLength);
+        return DecompressToArray(source, maxLength);
+    }
+
+    // What Decompress returns, with the context held by the caller.
+    private byte[] DecompressToArray(ReadOnlySpan<byte> source, int maxLength)
+    {
         ulong declared;
         nuint first;
         fixed (byte* src = source)
@@ -131,6 +139,101 @@ public sealed unsafe class ZstdDecompressor : IDisposable
         return Decompress(source.AsSpan(), destination.AsSpan());
     }
 
+    /// <summary>
+    /// Decompresses a frame that <see cref="ZstdCompressor.CompressWithPrefix(byte[], byte[])"/> made: one that refers
+    /// back to <paramref name="prefix"/>.
+    /// </summary>
+    /// <remarks>
+    /// The prefix has to be the one compressed with. With another one the result is an error or wrong data, which only
+    /// <see cref="ZstdCompressionOptions.Checksum"/> surely tells. A frame whose window is above
+    /// <see cref="ZstdDecompressionOptions.MaxWindowLog"/> may need that option, as with any frame.
+    /// </remarks>
+    /// <param name="source">One whole frame.</param>
+    /// <param name="prefix">The prefix the frame was compressed with.</param>
+    /// <param name="maxLength">The most bytes to produce.</param>
+    /// <returns>The data.</returns>
+    /// <exception cref="ZstdException">The input is not one whole zstd frame, or holds more than <paramref name="maxLength"/> bytes.</exception>
+    /// <exception cref="InvalidOperationException">The decompressor has a dictionary, or is in use on another thread.</exception>
+    /// <exception cref="ObjectDisposedException">The decompressor is disposed.</exception>
+    public byte[] DecompressWithPrefix(ReadOnlySpan<byte> source, ReadOnlySpan<byte> prefix, int maxLength = int.MaxValue)
+    {
+        using var lease = _handle.Enter(this);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxLength);
+        CheckForPrefix(source);
+        fixed (byte* bytes = prefix)
+        {
+            try
+            {
+                // A failed call may have left the context inside a frame, where nothing can be referred to.
+                Native.Check(Lib.ZSTD_DCtx_reset(_handle.Pointer, ZSTD_ResetDirective.ZSTD_reset_session_only));
+                Native.Check(Lib.ZSTD_DCtx_refPrefix(_handle.Pointer, bytes, (nuint)prefix.Length));
+                return DecompressToArray(source, maxLength);
+            }
+            finally
+            {
+                DropPrefix();
+            }
+        }
+    }
+
+    /// <inheritdoc cref="DecompressWithPrefix(ReadOnlySpan{byte}, ReadOnlySpan{byte}, int)"/>
+    public byte[] DecompressWithPrefix(byte[] source, byte[] prefix, int maxLength = int.MaxValue)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(prefix);
+        return DecompressWithPrefix(source.AsSpan(), prefix.AsSpan(), maxLength);
+    }
+
+    /// <inheritdoc cref="DecompressWithPrefix(ReadOnlySpan{byte}, ReadOnlySpan{byte}, int)"/>
+    /// <param name="source">One whole frame.</param>
+    /// <param name="prefix">The prefix the frame was compressed with.</param>
+    /// <param name="destination">Where to write the data.</param>
+    /// <returns>The data's length.</returns>
+    /// <exception cref="ArgumentException"><paramref name="destination"/> overlaps <paramref name="prefix"/>.</exception>
+    /// <exception cref="ZstdException">The input is not one whole zstd frame, or <paramref name="destination"/> is too small.</exception>
+    public int DecompressWithPrefix(ReadOnlySpan<byte> source, ReadOnlySpan<byte> prefix, Span<byte> destination)
+    {
+        Native.CheckApart(prefix, destination);
+        using var lease = _handle.Enter(this);
+        CheckForPrefix(source);
+        fixed (byte* bytes = prefix)
+        {
+            try
+            {
+                // A failed call may have left the context inside a frame, where nothing can be referred to.
+                Native.Check(Lib.ZSTD_DCtx_reset(_handle.Pointer, ZSTD_ResetDirective.ZSTD_reset_session_only));
+                Native.Check(Lib.ZSTD_DCtx_refPrefix(_handle.Pointer, bytes, (nuint)prefix.Length));
+                return DecompressAtOnce(source, destination);
+            }
+            finally
+            {
+                DropPrefix();
+            }
+        }
+    }
+
+    /// <inheritdoc cref="DecompressWithPrefix(ReadOnlySpan{byte}, ReadOnlySpan{byte}, Span{byte})"/>
+    public int DecompressWithPrefix(byte[] source, byte[] prefix, byte[] destination)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(prefix);
+        ArgumentNullException.ThrowIfNull(destination);
+        return DecompressWithPrefix(source.AsSpan(), prefix.AsSpan(), destination.AsSpan());
+    }
+
+    /// <summary>
+    /// The memory libzstd holds for this decompressor now, in bytes; a dictionary shared with others is not counted
+    /// (<see cref="ZstdDictionary.GetMemoryUsage"/>).
+    /// </summary>
+    /// <returns>The bytes.</returns>
+    /// <exception cref="InvalidOperationException">The decompressor is in use on another thread.</exception>
+    /// <exception cref="ObjectDisposedException">The decompressor is disposed.</exception>
+    public long GetMemoryUsage()
+    {
+        using var lease = _handle.Enter(this);
+        return (long)Lib.ZSTD_sizeof_DCtx(_handle.Pointer);
+    }
+
     /// <summary>Frees the decompressor's memory.</summary>
     public void Dispose() => _handle.Dispose();
 
@@ -161,6 +264,28 @@ public sealed unsafe class ZstdDecompressor : IDisposable
 
     private static ZstdException TooLong(int maxLength)
         => new(ZstdErrorCode.DestinationSizeTooSmall, $"The data is longer than {maxLength} bytes.");
+
+    // libzstd refers to a prefix for one frame: of several, one call decompresses all with it and a stream only the
+    // first, so a second frame is refused.
+    private void CheckForPrefix(ReadOnlySpan<byte> source)
+    {
+        if (_hasDictionary)
+        {
+            throw new InvalidOperationException("A frame refers to a dictionary or to a prefix, and this decompressor has a dictionary.");
+        }
+
+        if (Zstd.GetFrameCompressedLength(source) != source.Length)
+        {
+            throw new ZstdException(ZstdErrorCode.SourceSizeWrong, "The input holds more than one frame, and a prefix serves one.");
+        }
+    }
+
+    // While the prefix is still pinned: libzstd is left referring to nothing.
+    private void DropPrefix()
+    {
+        Native.Check(Lib.ZSTD_DCtx_reset(_handle.Pointer, ZSTD_ResetDirective.ZSTD_reset_session_only));
+        Native.Check(Lib.ZSTD_DCtx_refPrefix(_handle.Pointer, null, 0));
+    }
 
     // Every frame in one call, with the context held by the caller.
     private int DecompressAtOnce(ReadOnlySpan<byte> source, Span<byte> destination)

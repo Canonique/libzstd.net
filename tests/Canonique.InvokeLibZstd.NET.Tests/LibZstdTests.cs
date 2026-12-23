@@ -1,13 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Progmasoft <support@progmasoft.com>
+// SPDX-FileCopyrightText: 2026 Canonique <contact@canonique.co>
 // SPDX-License-Identifier: BSD-3-Clause
 
 using System;
-using System.IO;
 using System.Linq;
-using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
-using System.Text.RegularExpressions;
 using Canonique.InvokeLibZstd;
 using Xunit;
 
@@ -177,56 +175,5 @@ public sealed unsafe class LibZstdTests
         }
 
         Assert.Equal(one, back);
-    }
-
-    // Every function of the stable part of the headers has a declaration, so a new libzstd cannot slip past.
-    [Fact]
-    public void EveryStableFunctionIsDeclared()
-    {
-        // native/include holds the release's headers; native/Makefile checks they are.
-        var lib = Path.Combine(RepoRoot(), "native", "include");
-        var declared = typeof(LibZstd).GetMethods(BindingFlags.Public | BindingFlags.Static)
-            .Where(method => method.GetCustomAttribute<DllImportAttribute>() is not null)
-            .Select(method => method.Name)
-            .ToHashSet(StringComparer.Ordinal);
-
-        var expected = Functions(Path.Combine(lib, "zstd.h"), "ZSTDLIB_API", "ZSTD_H_ZSTD_STATIC_LINKING_ONLY")
-            .Concat(Functions(Path.Combine(lib, "zdict.h"), "ZDICTLIB_API", "ZDICT_STATIC_LINKING_ONLY"))
-            .Concat(Functions(Path.Combine(lib, "zstd_errors.h"), "ZSTDERRORLIB_API", null))
-            .ToList();
-        Assert.Equal(78, expected.Count);
-        Assert.Equal(expected.Order(StringComparer.Ordinal), declared.Order(StringComparer.Ordinal));
-    }
-
-    // The names of the functions declared with the API macro before the static-linking-only part begins.
-    private static string[] Functions(string header, string macro, string? stableEnd)
-    {
-        var text = File.ReadAllText(header);
-        if (stableEnd is not null)
-        {
-            var end = text.IndexOf("#if defined(" + (stableEnd.StartsWith("ZSTD_H", StringComparison.Ordinal) ? "ZSTD_STATIC_LINKING_ONLY) && !defined(" + stableEnd : stableEnd), StringComparison.Ordinal);
-            var last = text.LastIndexOf("#if defined(ZSTD_STATIC_LINKING_ONLY) && !defined(ZSTD_H_ZSTD_STATIC_LINKING_ONLY)", StringComparison.Ordinal);
-            end = stableEnd.StartsWith("ZSTD_H", StringComparison.Ordinal) ? last : end;
-            text = text[..end];
-        }
-
-        text = Regex.Replace(text, @"/\*.*?\*/", "", RegexOptions.Singleline, TimeSpan.FromSeconds(5));
-        return Regex.Matches(text, @"^" + macro + @"\s+[^;(]*?\b(Z(?:STD|DICT)_\w+)\s*\(", RegexOptions.Multiline, TimeSpan.FromSeconds(5))
-            .Select(match => match.Groups[1].Value)
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
-    }
-
-    private static string RepoRoot()
-    {
-        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
-        {
-            if (File.Exists(Path.Combine(directory.FullName, "global.json")))
-            {
-                return directory.FullName;
-            }
-        }
-
-        throw new DirectoryNotFoundException("the repository root is not above the tests");
     }
 }

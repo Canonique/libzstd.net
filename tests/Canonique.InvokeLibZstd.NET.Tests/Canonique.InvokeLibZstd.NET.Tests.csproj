@@ -1,9 +1,11 @@
 <!-- SPDX-FileCopyrightText: 2026 Progmasoft <support@progmasoft.com> -->
+<!-- SPDX-FileCopyrightText: 2026 Canonique <contact@canonique.co> -->
 <!-- SPDX-License-Identifier: BSD-3-Clause -->
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <NoWarn>$(NoWarn);CA1707</NoWarn>
+    <!-- The tests use the experimental API, as a caller that opts in does. -->
+    <NoWarn>$(NoWarn);CA1707;CLZ0001</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Canonique.InvokeLibZstd.NET/Canonique.InvokeLibZstd.NET.csproj" />
