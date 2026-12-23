@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Progmasoft <support@progmasoft.com>
+// SPDX-FileCopyrightText: 2026 Canonique <contact@canonique.co>
 // SPDX-License-Identifier: BSD-3-Clause
 
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 
 namespace Canonique.InvokeLibZstd;
@@ -115,9 +117,10 @@ public enum ZSTD_strategy
 }
 
 /// <summary>
-/// The compression parameters of <see cref="LibZstd.ZSTD_CCtx_setParameter"/>. The experimental ones, which need
-/// <c>ZSTD_STATIC_LINKING_ONLY</c>, are left out.
+/// The compression parameters of <see cref="LibZstd.ZSTD_CCtx_setParameter"/>. The experimental ones have their name
+/// and libzstd's <c>ZSTD_c_experimentalParamN</c>.
 /// </summary>
+[SuppressMessage("Design", "CA1069:Enums values should not be duplicated", Justification = "zstd.h names each of these values twice.")]
 public enum ZSTD_cParameter
 {
     /// <summary>The compression level; 0 for the default.</summary>
@@ -179,6 +182,162 @@ public enum ZSTD_cParameter
 
     /// <summary>How much of a job overlaps the previous one.</summary>
     ZSTD_c_overlapLog = 402,
+
+    /// <summary>Blocks that rsync can match, at a small loss; needs worker threads.</summary>
+    [Experimental(LibZstd.ExperimentalApi)]
+    ZSTD_c_rsyncable = 500,
+
+    /// <summary>The same as <see cref="ZSTD_c_rsyncable"/>.</summary>
+    [Experimental(LibZstd.ExperimentalApi)]
+    ZSTD_c_experimentalParam1 = 500,
+
+    /// <summary>The frame format, a <see cref="ZSTD_format_e"/>.</summary>
+    [Experimental(LibZstd.ExperimentalApi)]
+    ZSTD_c_format = 10,
+
+    /// <summary>The same as <see cref="ZSTD_c_format"/>.</summary>
+    [Experimental(LibZstd.ExperimentalApi)]
+    ZSTD_c_experimentalParam2 = 10,
+
+    /// <summary>Keeps back-references within the window, even into a dictionary.</summary>
+    [Experimental(LibZstd.ExperimentalApi)]
+    ZSTD_c_forceMaxWindow = 1000,
+
+    /// <summary>The same as <see cref="ZSTD_c_forceMaxWindow"/>.</summary>
+    [Experimental(LibZstd.ExperimentalApi)]
+    ZSTD_c_experimentalParam3 = 1000,
+
+    /// <summary>Whether a digested dictionary is attached or copied, a <see cref="ZSTD_dictAttachPref_e"/>.</summary>
+    [Experimental(LibZstd.ExperimentalApi)]
+    ZSTD_c_forceAttachDict = 1001,
+
+    /// <summary>The same as <see cref="ZSTD_c_forceAttachDict"/>.</summary>
+    [Experimental(LibZstd.ExperimentalApi)]
+    ZSTD_c_experimentalParam4 = 1001,
+
+    /// <summary>Whether literals are compressed, a <see cref="ZSTD_literalCompressionMode_e"/>.</summary>
+    [Experimental(LibZstd.ExperimentalApi)]
+    ZSTD_c_literalCompressionMode = 1002,
+
+    /// <summary>The same as <see cref="ZSTD_c_literalCompressionMode"/>.</summary>
+    [Experimental(LibZstd.ExperimentalApi)]
+    ZSTD_c_experimentalParam5 = 1002,
+
+    /// <summary>About how large the input is, when its size is not known.</summary>
+    [Experimental(LibZstd.ExperimentalApi)]
+    ZSTD_c_srcSizeHint = 1004,
+
+    /// <summary>The same as <see cref="ZSTD_c_srcSizeHint"/>.</summary>
+    [Experimental(LibZstd.ExperimentalApi)]
+    ZSTD_c_experimentalParam7 = 1004,
+
+    /// <summary>A digested dictionary made for faster searches.</summary>
+    [Experimental(LibZstd.ExperimentalApi)]
+    ZSTD_c_enableDedicatedDictSearch = 1005,
+
+    /// <summary>The same as <see cref="ZSTD_c_enableDedicatedDictSearch"/>.</summary>
+    [Experimental(LibZstd.ExperimentalApi)]
+    ZSTD_c_experimentalParam8 = 1005,
+
+    /// <summary>The caller promises not to change or move the input buffer.</summary>
+    [Experimental(LibZstd.ExperimentalApi)]
+    ZSTD_c_stableInBuffer = 1006,
+
+    /// <summary>The same as <see cref="ZSTD_c_stableInBuffer"/>.</summary>
+    [Experimental(LibZstd.ExperimentalApi)]
+    ZSTD_c_experimentalParam9 = 1006,
+
+    /// <summary>The caller promises not to change the output buffer.</summary>
+    [Experimental(LibZstd.ExperimentalApi)]
+    ZSTD_c_stableOutBuffer = 1007,
+
+    /// <summary>The same as <see cref="ZSTD_c_stableOutBuffer"/>.</summary>
+    [Experimental(LibZstd.ExperimentalApi)]
+    ZSTD_c_experimentalParam10 = 1007,
+
+    /// <summary>Whether given sequences mark the block ends, a <see cref="ZSTD_SequenceFormat_e"/>.</summary>
+    [Experimental(LibZstd.ExperimentalApi)]
+    ZSTD_c_blockDelimiters = 1008,
+
+    /// <summary>The same as <see cref="ZSTD_c_blockDelimiters"/>.</summary>
+    [Experimental(LibZstd.ExperimentalApi)]
+    ZSTD_c_experimentalParam11 = 1008,
+
+    /// <summary>Checks the sequences given to <see cref="LibZstd.ZSTD_compressSequences"/>.</summary>
+    [Experimental(LibZstd.ExperimentalApi)]
+    ZSTD_c_validateSequences = 1009,
+
+    /// <summary>The same as <see cref="ZSTD_c_validateSequences"/>.</summary>
+    [Experimental(LibZstd.ExperimentalApi)]
+    ZSTD_c_experimentalParam12 = 1009,
+
+    /// <summary>Whether blocks are split after the matches are found, a <see cref="ZSTD_ParamSwitch_e"/>.</summary>
+    [Experimental(LibZstd.ExperimentalApi)]
+    ZSTD_c_splitAfterSequences = 1010,
+
+    /// <summary>The same as <see cref="ZSTD_c_splitAfterSequences"/>.</summary>
+    [Experimental(LibZstd.ExperimentalApi)]
+    ZSTD_c_experimentalParam13 = 1010,
+
+    /// <summary>Whether the row-based match finder is used, a <see cref="ZSTD_ParamSwitch_e"/>.</summary>
+    [Experimental(LibZstd.ExperimentalApi)]
+    ZSTD_c_useRowMatchFinder = 1011,
+
+    /// <summary>The same as <see cref="ZSTD_c_useRowMatchFinder"/>.</summary>
+    [Experimental(LibZstd.ExperimentalApi)]
+    ZSTD_c_experimentalParam14 = 1011,
+
+    /// <summary>The same output with a prefix wherever it lies in memory.</summary>
+    [Experimental(LibZstd.ExperimentalApi)]
+    ZSTD_c_deterministicRefPrefix = 1012,
+
+    /// <summary>The same as <see cref="ZSTD_c_deterministicRefPrefix"/>.</summary>
+    [Experimental(LibZstd.ExperimentalApi)]
+    ZSTD_c_experimentalParam15 = 1012,
+
+    /// <summary>Whether a digested dictionary's tables are fetched early, a <see cref="ZSTD_ParamSwitch_e"/>.</summary>
+    [Experimental(LibZstd.ExperimentalApi)]
+    ZSTD_c_prefetchCDictTables = 1013,
+
+    /// <summary>The same as <see cref="ZSTD_c_prefetchCDictTables"/>.</summary>
+    [Experimental(LibZstd.ExperimentalApi)]
+    ZSTD_c_experimentalParam16 = 1013,
+
+    /// <summary>libzstd finds the matches of a block the sequence producer fails on.</summary>
+    [Experimental(LibZstd.ExperimentalApi)]
+    ZSTD_c_enableSeqProducerFallback = 1014,
+
+    /// <summary>The same as <see cref="ZSTD_c_enableSeqProducerFallback"/>.</summary>
+    [Experimental(LibZstd.ExperimentalApi)]
+    ZSTD_c_experimentalParam17 = 1014,
+
+    /// <summary>The largest block; 0 for the default.</summary>
+    [Experimental(LibZstd.ExperimentalApi)]
+    ZSTD_c_maxBlockSize = 1015,
+
+    /// <summary>The same as <see cref="ZSTD_c_maxBlockSize"/>.</summary>
+    [Experimental(LibZstd.ExperimentalApi)]
+    ZSTD_c_experimentalParam18 = 1015,
+
+    /// <summary>Whether repeated offsets are looked for in given sequences, a <see cref="ZSTD_ParamSwitch_e"/>.</summary>
+    [Experimental(LibZstd.ExperimentalApi)]
+    ZSTD_c_repcodeResolution = 1016,
+
+    /// <summary>The same as <see cref="ZSTD_c_repcodeResolution"/>.</summary>
+    [Experimental(LibZstd.ExperimentalApi)]
+    ZSTD_c_experimentalParam19 = 1016,
+
+    /// <summary>How hard blocks are split before the matches are found; 0 for automatic.</summary>
+    [Experimental(LibZstd.ExperimentalApi)]
+    ZSTD_c_blockSplitterLevel = 1017,
+
+    /// <summary>The same as <see cref="ZSTD_c_blockSplitterLevel"/>.</summary>
+    [Experimental(LibZstd.ExperimentalApi)]
+    ZSTD_c_experimentalParam20 = 1017,
+
+    /// <summary>The older name of <see cref="ZSTD_c_repcodeResolution"/>.</summary>
+    [Experimental(LibZstd.ExperimentalApi)]
+    ZSTD_c_searchForExternalRepcodes = 1016,
 }
 
 /// <summary>The bounds of a parameter, or an error code in <see cref="error"/>.</summary>
@@ -209,13 +368,62 @@ public enum ZSTD_ResetDirective
 }
 
 /// <summary>
-/// The decompression parameters of <see cref="LibZstd.ZSTD_DCtx_setParameter"/>. The experimental ones, which need
-/// <c>ZSTD_STATIC_LINKING_ONLY</c>, are left out.
+/// The decompression parameters of <see cref="LibZstd.ZSTD_DCtx_setParameter"/>. The experimental ones have their name
+/// and libzstd's <c>ZSTD_d_experimentalParamN</c>.
 /// </summary>
+[SuppressMessage("Design", "CA1069:Enums values should not be duplicated", Justification = "zstd.h names each of these values twice.")]
 public enum ZSTD_dParameter
 {
     /// <summary>The binary logarithm of the largest window accepted.</summary>
     ZSTD_d_windowLogMax = 100,
+
+    /// <summary>The frame format, a <see cref="ZSTD_format_e"/>.</summary>
+    [Experimental(LibZstd.ExperimentalApi)]
+    ZSTD_d_format = 1000,
+
+    /// <summary>The same as <see cref="ZSTD_d_format"/>.</summary>
+    [Experimental(LibZstd.ExperimentalApi)]
+    ZSTD_d_experimentalParam1 = 1000,
+
+    /// <summary>The caller promises not to change or move the output buffer.</summary>
+    [Experimental(LibZstd.ExperimentalApi)]
+    ZSTD_d_stableOutBuffer = 1001,
+
+    /// <summary>The same as <see cref="ZSTD_d_stableOutBuffer"/>.</summary>
+    [Experimental(LibZstd.ExperimentalApi)]
+    ZSTD_d_experimentalParam2 = 1001,
+
+    /// <summary>Whether checksums are ignored, a <see cref="ZSTD_forceIgnoreChecksum_e"/>.</summary>
+    [Experimental(LibZstd.ExperimentalApi)]
+    ZSTD_d_forceIgnoreChecksum = 1002,
+
+    /// <summary>The same as <see cref="ZSTD_d_forceIgnoreChecksum"/>.</summary>
+    [Experimental(LibZstd.ExperimentalApi)]
+    ZSTD_d_experimentalParam3 = 1002,
+
+    /// <summary>Whether several dictionaries can be referenced, a <see cref="ZSTD_refMultipleDDicts_e"/>.</summary>
+    [Experimental(LibZstd.ExperimentalApi)]
+    ZSTD_d_refMultipleDDicts = 1003,
+
+    /// <summary>The same as <see cref="ZSTD_d_refMultipleDDicts"/>.</summary>
+    [Experimental(LibZstd.ExperimentalApi)]
+    ZSTD_d_experimentalParam4 = 1003,
+
+    /// <summary>Turns the Huffman decoder's assembly off.</summary>
+    [Experimental(LibZstd.ExperimentalApi)]
+    ZSTD_d_disableHuffmanAssembly = 1004,
+
+    /// <summary>The same as <see cref="ZSTD_d_disableHuffmanAssembly"/>.</summary>
+    [Experimental(LibZstd.ExperimentalApi)]
+    ZSTD_d_experimentalParam5 = 1004,
+
+    /// <summary>The largest block accepted; 0 for the default.</summary>
+    [Experimental(LibZstd.ExperimentalApi)]
+    ZSTD_d_maxBlockSize = 1005,
+
+    /// <summary>The same as <see cref="ZSTD_d_maxBlockSize"/>.</summary>
+    [Experimental(LibZstd.ExperimentalApi)]
+    ZSTD_d_experimentalParam6 = 1005,
 }
 
 /// <summary>Input of streaming: <see cref="pos"/> moves as libzstd reads.</summary>

@@ -1,11 +1,12 @@
 <!-- SPDX-FileCopyrightText: 2026 Progmasoft <support@progmasoft.com> -->
+<!-- SPDX-FileCopyrightText: 2026 Canonique <contact@canonique.co> -->
 <!-- SPDX-License-Identifier: BSD-3-Clause -->
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>Canonique.InvokeLibZstd</RootNamespace>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <IsPackable>true</IsPackable>
-    <Description>libzstd's stable API (zstd.h, zdict.h, zstd_errors.h) one to one, as P/Invoke declarations, with libzstd for every platform. For what Canonique.LibZstd.NET does not cover: pointers, C's names, error codes, memory freed by the caller. Not for Visual Basic, which has no pointers: use Canonique.LibZstd.NET.</Description>
+    <Description>All of libzstd (zstd.h, zdict.h, zstd_errors.h) one to one, as P/Invoke declarations, with libzstd for every platform. The experimental API is marked with the diagnostic CLZ0001. For what Canonique.LibZstd.NET does not cover: pointers, C's names, error codes, memory freed by the caller. Not for Visual Basic, which has no pointers: use Canonique.LibZstd.NET.</Description>
     <!-- C's names, on purpose. -->
     <NoWarn>$(NoWarn);CA1707;CA1720;CA1815;CA1051;IDE1006</NoWarn>
   </PropertyGroup>

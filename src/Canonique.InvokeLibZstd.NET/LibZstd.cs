@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Progmasoft <support@progmasoft.com>
+// SPDX-FileCopyrightText: 2026 Canonique <contact@canonique.co>
 // SPDX-License-Identifier: BSD-3-Clause
 
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 
 [assembly: DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory | DllImportSearchPath.SafeDirectories)]
@@ -9,13 +11,15 @@ using System.Runtime.InteropServices;
 namespace Canonique.InvokeLibZstd;
 
 /// <summary>
-/// The stable API of libzstd, one to one: every function of <c>zstd.h</c>, <c>zdict.h</c> and <c>zstd_errors.h</c> that
-/// does not need <c>ZSTD_STATIC_LINKING_ONLY</c>, with libzstd's own names and C's types. Sizes are <see cref="nuint"/>
-/// (<c>size_t</c>), and a function that returns one returns an error code when <see cref="ZSTD_isError"/> says so. The
-/// caller creates and frees every context. <c>Canonique.LibZstd.NET</c> is the API to use; this one is for what it
-/// does not cover.
+/// libzstd, one to one: every function of <c>zstd.h</c>, <c>zdict.h</c> and <c>zstd_errors.h</c>, with libzstd's own
+/// names and C's types. Sizes are <see cref="nuint"/> (<c>size_t</c>), and a function that returns one returns an error
+/// code when <see cref="ZSTD_isError"/> says so. The caller creates and frees every context. What the headers declare
+/// only under <c>ZSTD_STATIC_LINKING_ONLY</c> or <c>ZDICT_STATIC_LINKING_ONLY</c> is marked experimental, with the
+/// diagnostic <c>CLZ0001</c>: a new libzstd may change or remove it. <c>Canonique.LibZstd.NET</c> is the API to use;
+/// this one is for what it does not cover.
 /// </summary>
-public static unsafe class LibZstd
+[SuppressMessage("Naming", "CA1708:Identifiers should differ by more than case", Justification = "C's names: ZSTD_compressBound and the macro ZSTD_COMPRESSBOUND.")]
+public static unsafe partial class LibZstd
 {
     /// <summary>The name P/Invoke loads: <c>libzstd.so</c>, <c>libzstd.dylib</c> or <c>libzstd.dll</c> from the package.</summary>
     public const string Library = "libzstd";
@@ -31,6 +35,9 @@ public static unsafe class LibZstd
 
     /// <summary><c>major * 10000 + minor * 100 + release</c>, as <see cref="ZSTD_versionNumber"/> gives it.</summary>
     public const int ZSTD_VERSION_NUMBER = (ZSTD_VERSION_MAJOR * 100 * 100) + (ZSTD_VERSION_MINOR * 100) + ZSTD_VERSION_RELEASE;
+
+    /// <summary>The version as text, as <see cref="ZSTD_versionString"/> gives it.</summary>
+    public const string ZSTD_VERSION_STRING = "1.6.0";
 
     /// <summary>The compression level used when none is given.</summary>
     public const int ZSTD_CLEVEL_DEFAULT = 3;
@@ -58,6 +65,13 @@ public static unsafe class LibZstd
 
     /// <summary><see cref="ZSTD_getFrameContentSize"/>: the input is not a valid frame, or too short.</summary>
     public const ulong ZSTD_CONTENTSIZE_ERROR = unchecked(0UL - 2);
+
+    /// <summary>The input <see cref="ZSTD_compressBound"/> and <see cref="ZSTD_COMPRESSBOUND"/> take stays below this.</summary>
+    public static nuint ZSTD_MAX_INPUT_SIZE => unchecked((nuint)(IntPtr.Size == 8 ? 0xFF00FF00FF00FF00UL : 0xFF00FF00UL));
+
+    /// <summary><see cref="ZSTD_compressBound"/> without the call; 0 for an input of <see cref="ZSTD_MAX_INPUT_SIZE"/> or more.</summary>
+    public static nuint ZSTD_COMPRESSBOUND(nuint srcSize)
+        => srcSize >= ZSTD_MAX_INPUT_SIZE ? 0 : srcSize + (srcSize >> 8) + (srcSize < (128 << 10) ? ((128 << 10) - srcSize) >> 11 : 0);
 
     // Version
 
