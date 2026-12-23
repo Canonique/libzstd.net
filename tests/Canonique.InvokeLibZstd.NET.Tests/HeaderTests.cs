@@ -155,7 +155,7 @@ public sealed class HeaderTests
         ArgumentNullException.ThrowIfNull(type);
         ArgumentNullException.ThrowIfNull(offsets);
 
-        // The numbers are those of a 64-bit process, the only kind that is tested.
+        // The numbers are those of a 64-bit process, the only kind the packages carry a libzstd for.
         Assert.Equal(8, IntPtr.Size);
 
         Assert.Equal(size, Marshal.SizeOf(RuntimeHelpers.GetUninitializedObject(type)));

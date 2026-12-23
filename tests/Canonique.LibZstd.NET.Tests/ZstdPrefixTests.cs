@@ -162,6 +162,24 @@ public sealed class ZstdPrefixTests
         Assert.Equal(New, decompressor.Decompress(frame));
     }
 
+    // libzstd would write over what it still has to read.
+    [Fact]
+    public void TheDestinationMayTouchThePrefixButNotOverlapIt()
+    {
+        using var compressor = new ZstdCompressor();
+        using var decompressor = new ZstdDecompressor();
+        var frame = compressor.CompressWithPrefix(New, Old);
+        byte[] memory = [.. Old, .. new byte[New.Length]];
+
+        Assert.Equal("destination", Assert.Throws<ArgumentException>(() => compressor.CompressWithPrefix(New, memory, memory)).ParamName);
+        Assert.Equal("destination", Assert.Throws<ArgumentException>(() => decompressor.DecompressWithPrefix(frame, memory, memory)).ParamName);
+        Assert.Throws<ArgumentException>(() => decompressor.DecompressWithPrefix(frame, memory.AsSpan(0, Old.Length), memory.AsSpan(Old.Length - 1)));
+        Assert.Equal(Old, memory.AsSpan(0, Old.Length).ToArray());
+
+        Assert.Equal(New.Length, decompressor.DecompressWithPrefix(frame, memory.AsSpan(0, Old.Length), memory.AsSpan(Old.Length)));
+        Assert.Equal(New, memory.AsSpan(Old.Length).ToArray());
+    }
+
     [Fact]
     public void APrefixTakesOneWholeFrame()
     {

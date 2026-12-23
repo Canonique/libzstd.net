@@ -189,9 +189,11 @@ public sealed unsafe class ZstdDecompressor : IDisposable
     /// <param name="prefix">The prefix the frame was compressed with.</param>
     /// <param name="destination">Where to write the data.</param>
     /// <returns>The data's length.</returns>
+    /// <exception cref="ArgumentException"><paramref name="destination"/> overlaps <paramref name="prefix"/>.</exception>
     /// <exception cref="ZstdException">The input is not one whole zstd frame, or <paramref name="destination"/> is too small.</exception>
     public int DecompressWithPrefix(ReadOnlySpan<byte> source, ReadOnlySpan<byte> prefix, Span<byte> destination)
     {
+        Native.CheckApart(prefix, destination);
         using var lease = _handle.Enter(this);
         CheckForPrefix(source);
         fixed (byte* bytes = prefix)

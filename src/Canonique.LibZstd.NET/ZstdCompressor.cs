@@ -151,9 +151,11 @@ public sealed unsafe class ZstdCompressor : IDisposable
     /// <param name="prefix">The data the frame may refer to, such as the earlier version; empty for none.</param>
     /// <param name="destination">Where to write the frame; <see cref="Zstd.GetMaxCompressedLength"/> is always enough.</param>
     /// <returns>The frame's length.</returns>
+    /// <exception cref="ArgumentException"><paramref name="destination"/> overlaps <paramref name="prefix"/>.</exception>
     /// <exception cref="ZstdException"><paramref name="destination"/> is too small.</exception>
     public int CompressWithPrefix(ReadOnlySpan<byte> source, ReadOnlySpan<byte> prefix, Span<byte> destination)
     {
+        Native.CheckApart(prefix, destination);
         using var lease = _handle.Enter(this);
         if (_hasDictionary)
         {

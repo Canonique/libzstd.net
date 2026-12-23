@@ -14,6 +14,15 @@ namespace Canonique.LibZstd;
 /// <summary>Turning libzstd's error codes into exceptions.</summary>
 internal static unsafe class Native
 {
+    // libzstd reads a prefix until the end of the frame, so writing over it silently gives a wrong frame or wrong data.
+    public static void CheckApart(ReadOnlySpan<byte> prefix, ReadOnlySpan<byte> destination)
+    {
+        if (destination.Overlaps(prefix))
+        {
+            throw new ArgumentException("The destination overlaps the prefix.", nameof(destination));
+        }
+    }
+
     /// <summary>Returns <paramref name="result"/>, or throws when it is an error code.</summary>
     public static nuint Check(nuint result)
     {
