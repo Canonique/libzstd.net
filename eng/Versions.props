@@ -4,11 +4,13 @@
 <Project>
   <PropertyGroup>
     <!--
-      All packages have one version: libzstd's, then this repository's release count (1.6.0.3). Arcade takes the
+      All packages have one version: libzstd's, then this repository's release count (1.6.0.4). Arcade takes the
       three-part prefix; Directory.Build.targets adds the release count.
     -->
     <LibZstdVersion>1.6.0</LibZstdVersion>
-    <LibZstdBindingRevision>3</LibZstdBindingRevision>
+    <LibZstdBindingRevision>4</LibZstdBindingRevision>
+    <!-- The last stable release. Packing fails when a public member of it is gone or changed; raise it after a release. -->
+    <LibZstdStableVersion>1.6.0.3</LibZstdStableVersion>
     <VersionPrefix>$(LibZstdVersion)</VersionPrefix>
     <PreReleaseVersionLabel>preview</PreReleaseVersionLabel>
     <PreReleaseVersionIteration>1</PreReleaseVersionIteration>

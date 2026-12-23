@@ -6,6 +6,10 @@
     <RootNamespace>Canonique.InvokeLibZstd</RootNamespace>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <IsPackable>true</IsPackable>
+    <EnablePackageValidation>true</EnablePackageValidation>
+    <PackageValidationBaselineVersion>$(LibZstdStableVersion)</PackageValidationBaselineVersion>
+    <!-- In lower case: the SDK looks for the package under this name lowered by the machine's culture, and Turkish has no i for I. -->
+    <PackageValidationBaselineName>canonique.invokelibzstd.net</PackageValidationBaselineName>
     <Description>All of libzstd (zstd.h, zdict.h, zstd_errors.h) one to one, as P/Invoke declarations, with libzstd for every platform. The experimental API is marked with the diagnostic CLZ0001. For what Canonique.LibZstd.NET does not cover: pointers, C's names, error codes, memory freed by the caller. Not for Visual Basic, which has no pointers: use Canonique.LibZstd.NET.</Description>
     <!-- C's names, on purpose. -->
     <NoWarn>$(NoWarn);CA1707;CA1720;CA1815;CA1051;IDE1006</NoWarn>
